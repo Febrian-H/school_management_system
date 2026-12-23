@@ -14,6 +14,7 @@
             </div>
             <nav class="sidebar-nav" aria-label="Parent Navigation">
                 <button type="button" class="nav-btn active" data-target="tab-parent-overview">Child Overview &amp; Attendance</button>
+                <button type="button" class="nav-btn" data-target="tab-timetable">Timetable</button>
                 <button type="button" class="nav-btn" data-target="tab-parent-grades">Grades &amp; Report Card</button>
                 <button type="button" class="nav-btn" data-target="tab-parent-tuition">Tuition &amp; Payments</button>
             </nav>
@@ -189,6 +190,23 @@
                             <tbody id="parent-payments-body"></tbody>
                         </table>
                     </div>
+                </div>
+            </section>
+
+            <section id="tab-timetable" class="tab-panel">
+                <div class="card timetable-shell">
+                    <div class="timetable-toolbar">
+                        <div id="timetable-now" class="timetable-now"></div>
+                        <div class="inline-controls">
+                            <label class="timetable-filter" id="timetable-child-wrap" hidden>
+                                <span>Child</span>
+                                <select id="timetable-child" aria-label="Child"></select>
+                            </label>
+                            <button type="button" id="timetable-print" class="btn btn-secondary">Print week</button>
+                        </div>
+                    </div>
+                    <div id="timetable-legend" class="tt-legend"></div>
+                    <div id="timetable-board" class="timetable-board"></div>
                 </div>
             </section>
         </main>

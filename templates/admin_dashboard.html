@@ -14,6 +14,7 @@
             </div>
             <nav class="sidebar-nav" aria-label="Admin Navigation">
                 <button type="button" class="nav-btn active" data-target="tab-overview">Overview</button>
+                <button type="button" class="nav-btn" data-target="tab-timetable">Timetable</button>
                 <button type="button" class="nav-btn" data-target="tab-academic">Academic Structure</button>
                 <button type="button" class="nav-btn" data-target="tab-users">Users &amp; Guardians</button>
                 <button type="button" class="nav-btn" data-target="tab-enrollments">Classes &amp; Subjects</button>
@@ -35,7 +36,7 @@
         <header class="top-header">
             <div>
                 <h1>Administrator Setup &amp; Operations Hub</h1>
-                <p class="top-header-subtitle">Manage academic years, users, placements, promotions, tuition, and school oversight without page reloads.</p>
+                <p class="top-header-subtitle">Manage academic years, users, placements, the weekly timetable, promotions, tuition, and school oversight without page reloads.</p>
             </div>
             <label class="year-toggle-pill" title="Filter classes, placements, teachings, tuition, attendance, and grades to the active academic year">
                 <input type="checkbox" id="admin-active-year-only" checked>
@@ -955,6 +956,39 @@
                     <div class="card-header">
                         <h2 class="card-title">Payment History</h2>
                     </div>
+                    <form id="edit-payment-form" style="margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid #e2e8f0;">
+                        <input type="hidden" id="edit-payment-id">
+                        <div class="form-grid">
+                            <div class="form-group">
+                                <label for="edit-payment-guardian-select">Paying Guardian</label>
+                                <select id="edit-payment-guardian-select" required></select>
+                            </div>
+                            <div class="form-group">
+                                <label for="edit-payment-amount">Amount Paid (\$)</label>
+                                <input type="number" id="edit-payment-amount" step="0.01" min="0.01" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="edit-payment-method">Method</label>
+                                <select id="edit-payment-method" required>
+                                    <option value="Bank Transfer">Bank Transfer</option>
+                                    <option value="Credit Card">Credit Card</option>
+                                    <option value="Check">Check</option>
+                                    <option value="Cash">Cash</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="edit-payment-date">Date Paid</label>
+                                <input type="date" id="edit-payment-date" required>
+                            </div>
+                            <div class="form-group">
+                                <div class="inline-controls">
+                                    <button type="submit" class="btn btn-success btn-sm">Save Payment</button>
+                                    <button type="button" id="cancel-edit-payment-btn" class="btn btn-secondary btn-sm">Cancel</button>
+                                </div>
+                            </div>
+                        </div>
+                        <span id="edit-payment-hint" class="muted-text">Click "Edit" on a payment below to adjust guardian, amount, method, or date.</span>
+                    </form>
                     <div class="table-wrapper">
                         <table>
                             <thead>
@@ -965,6 +999,7 @@
                                     <th>Guardian</th>
                                     <th>Method</th>
                                     <th>Amount Paid</th>
+                                    <th>Actions</th>
                                 </tr>
                             </thead>
                             <tbody id="admin-payments-body"></tbody>
@@ -1066,6 +1101,64 @@
                         </table>
                     </div>
                 </div>
+            </section>
+
+            <section id="tab-timetable" class="tab-panel">
+                <div class="card timetable-shell">
+                    <div class="timetable-toolbar">
+                        <div id="timetable-now" class="timetable-now"></div>
+                        <div class="inline-controls">
+                            <label class="timetable-filter" id="timetable-class-wrap" hidden>
+                                <span>Class</span>
+                                <select id="timetable-class" aria-label="Class"></select>
+                            </label>
+                            <button type="button" id="timetable-print" class="btn btn-secondary">Print week</button>
+                        </div>
+                    </div>
+                    <div id="timetable-legend" class="tt-legend"></div>
+                    <div id="timetable-board" class="timetable-board"></div>
+                </div>
+
+                <form id="timetable-form" class="card">
+                    <div class="card-header">
+                        <h2 class="card-title" id="tt-form-title">Add a lesson</h2>
+                    </div>
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label for="tt-teaching">Subject</label>
+                            <select id="tt-teaching" required></select>
+                        </div>
+                        <div class="form-group">
+                            <label for="tt-day">Day</label>
+                            <select id="tt-day">
+                                <option value="1">Monday</option>
+                                <option value="2">Tuesday</option>
+                                <option value="3">Wednesday</option>
+                                <option value="4">Thursday</option>
+                                <option value="5">Friday</option>
+                                <option value="6">Saturday</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="tt-start">Start</label>
+                            <input type="time" id="tt-start" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="tt-end">End</label>
+                            <input type="time" id="tt-end" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="tt-room">Room</label>
+                            <input type="text" id="tt-room" maxlength="30" placeholder="Optional">
+                        </div>
+                        <div class="form-group">
+                            <div class="inline-controls">
+                                <button type="submit" id="tt-submit" class="btn btn-primary">Add lesson</button>
+                                <button type="button" id="tt-cancel" class="btn btn-secondary" hidden>Cancel</button>
+                            </div>
+                        </div>
+                    </div>
+                </form>
             </section>
         </main>
     </div>

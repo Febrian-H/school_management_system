@@ -150,6 +150,22 @@ CREATE TABLE StudentSubject (
     CONSTRAINT UQ_StudentSubject UNIQUE (ClassPlacementID, TeachingID)
 );
 
+CREATE TABLE Timetable (
+    TimetableID INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    TeachingID INT UNSIGNED NOT NULL,
+    DayOfWeek TINYINT UNSIGNED NOT NULL, -- 1 = Monday ... 6 = Saturday
+    StartTime TIME NOT NULL,
+    EndTime TIME NOT NULL,
+    Room VARCHAR(30),
+
+    FOREIGN KEY (TeachingID) REFERENCES Teaching (TeachingID)
+        ON DELETE CASCADE
+        ON UPDATE CASCADE,
+
+    CONSTRAINT CHK_Timetable_Day CHECK (DayOfWeek BETWEEN 1 AND 6),
+    CONSTRAINT CHK_Timetable_Times CHECK (StartTime < EndTime)
+);
+
 CREATE TABLE Attendance (
     AttendanceID INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     ClassPlacementID INT UNSIGNED NOT NULL,
@@ -264,3 +280,16 @@ CREATE TABLE SemesterGrade (
 
     CONSTRAINT UQ_SemesterGrade UNIQUE (ClassPlacementID, TeachingID, Semester)
 );
+
+CREATE TABLE Session (
+    SessionID INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    TeachingID INT UNSIGNED NOT NULL,
+    SessionDate DATE NOT NULL,
+    StartTime TIME NOT NULL,
+    EndTime TIME NOT NULL,
+    Room VARCHAR(30),
+    ShortDescription VARCHAR(255),
+    FOREIGN KEY (TeachingID) REFERENCES Teaching (TeachingID)
+        ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT CHK_Session_Times CHECK (StartTime < EndTime)
+)

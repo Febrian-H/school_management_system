@@ -5,6 +5,7 @@ import os
 from dotenv import load_dotenv
 from flask import Flask, jsonify, redirect, render_template, request, session, url_for
 import mysql.connector
+from timetable import register_timetable
 from werkzeug.security import check_password_hash, generate_password_hash
 
 # Load environment variables from .env if present
@@ -150,7 +151,7 @@ def get_user_role_info(cursor, user_id):
 
 
 def generate_role_number(cursor, table_name, id_column, prefix):
-    """Generate the next sequential 10-character ID such as STU0000008."""
+    """Generate the next sequential 10-character ID such as STU2026008."""
     query = (
         "SELECT " + id_column + " AS code "
         "FROM " + table_name + " "
@@ -1759,25 +1760,25 @@ def api_create_user():
         new_user_id = cursor.lastrowid
 
         if role == "Admin":
-            role_number = generate_role_number(cursor, "Admin", "AdminNumber", "ADM")
+            role_number = generate_role_number(cursor, "Admin", "AdminNumber", "ADM2026")
             cursor.execute(
                 "INSERT INTO Admin (UserID, AdminNumber) VALUES (%s, %s)",
                 (new_user_id, role_number),
             )
         elif role == "Teacher":
-            role_number = generate_role_number(cursor, "Teacher", "TeacherNumber", "TCH")
+            role_number = generate_role_number(cursor, "Teacher", "TeacherNumber", "TCH2026")
             cursor.execute(
                 "INSERT INTO Teacher (UserID, TeacherNumber) VALUES (%s, %s)",
                 (new_user_id, role_number),
             )
         elif role == "Student":
-            role_number = generate_role_number(cursor, "Student", "StudentNumber", "STU")
+            role_number = generate_role_number(cursor, "Student", "StudentNumber", "STU2026")
             cursor.execute(
                 "INSERT INTO Student (UserID, StudentNumber) VALUES (%s, %s)",
                 (new_user_id, role_number),
             )
         else:
-            role_number = generate_role_number(cursor, "Guardian", "GuardianNumber", "GRD")
+            role_number = generate_role_number(cursor, "Guardian", "GuardianNumber", "GRD2026")
             cursor.execute(
                 "INSERT INTO Guardian (UserID, GuardianNumber) VALUES (%s, %s)",
                 (new_user_id, role_number),
@@ -3184,7 +3185,7 @@ def api_delete_tuition(tuition_id):
         cursor.execute("SELECT COUNT(*) AS cnt FROM Payment WHERE TuitionID = %s", (tuition_id,))
         if int(cursor.fetchone()["cnt"]) > 0:
             return json_error(
-                "Cannot delete invoice #" + str(tuition_id) + " because payment history is already recorded against it.",
+                "Cannot delete invoice #" + str(tuition_id) + " because payments are recorded against it. Delete those payments first.",
                 409,
             )
 
@@ -3244,6 +3245,108 @@ def api_record_payment():
         return json_ok(
             data={"tuition_id": tuition_id, "new_status": new_status},
             message="Payment recorded. Invoice status is now '" + str(new_status) + "'.",
+        )
+    except mysql.connector.Error as exc:
+        conn.rollback()
+        return json_error("Database error: " + str(exc), 400)
+    finally:
+        cursor.close()
+        conn.close()
+
+
+@app.route("/api/payments/<int:payment_id>", methods=["PUT"])
+def api_update_payment(payment_id):
+    """Edit a recorded payment and recalculate affected tuition invoice status."""
+    err = require_role(["Admin"])
+    if err:
+        return err
+
+    body = request.get_json(silent=True) or {}
+    guardian_id = body.get("guardian_id", "").strip()
+    amount_paid_raw = body.get("amount_paid")
+    method = body.get("method", "Bank Transfer").strip()
+    date_paid = body.get("date_paid", "").strip()
+    tuition_id_raw = body.get("tuition_id")
+
+    if not guardian_id or amount_paid_raw is None or str(amount_paid_raw).strip() == "" or not date_paid:
+        return json_error("Guardian, amount paid, and payment date are required.", 400)
+    if len(method) > 50:
+        return json_error("Payment method must be 50 characters or fewer.", 400)
+
+    amount_paid = float(amount_paid_raw)
+    if amount_paid <= 0:
+        return json_error("Payment amount must be greater than zero.", 400)
+
+    try:
+        datetime.date.fromisoformat(date_paid)
+    except ValueError:
+        return json_error("Payment date must be a valid YYYY-MM-DD date.", 400)
+
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+    try:
+        cursor.execute("SELECT PaymentID, TuitionID FROM Payment WHERE PaymentID = %s", (payment_id,))
+        pay_row = cursor.fetchone()
+        if not pay_row:
+            return json_error("Payment record not found.", 404)
+
+        old_tuition_id = pay_row["TuitionID"]
+        new_tuition_id = int(tuition_id_raw) if tuition_id_raw else old_tuition_id
+
+        cursor.execute("SELECT TuitionID FROM Tuition WHERE TuitionID = %s", (new_tuition_id,))
+        if not cursor.fetchone():
+            return json_error("Target tuition invoice not found.", 404)
+
+        cursor.execute("SELECT GuardianNumber FROM Guardian WHERE GuardianNumber = %s", (guardian_id,))
+        if not cursor.fetchone():
+            return json_error("Guardian not found.", 404)
+
+        cursor.execute(
+            """
+            UPDATE Payment
+            SET TuitionID = %s, GuardianID = %s, AmountPaid = %s, Method = %s, DatePaid = %s
+            WHERE PaymentID = %s
+            """,
+            (new_tuition_id, guardian_id, amount_paid, method or "Bank Transfer", date_paid, payment_id),
+        )
+        new_status = recalculate_tuition_status(cursor, new_tuition_id)
+        if old_tuition_id != new_tuition_id:
+            recalculate_tuition_status(cursor, old_tuition_id)
+        conn.commit()
+        return json_ok(
+            data={"tuition_id": new_tuition_id, "new_status": new_status},
+            message="Payment #" + str(payment_id) + " updated.",
+        )
+    except mysql.connector.Error as exc:
+        conn.rollback()
+        return json_error("Database error: " + str(exc), 400)
+    finally:
+        cursor.close()
+        conn.close()
+
+
+@app.route("/api/payments/<int:payment_id>", methods=["DELETE"])
+def api_delete_payment(payment_id):
+    """Delete a payment and recalculate the parent tuition invoice status."""
+    err = require_role(["Admin"])
+    if err:
+        return err
+
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+    try:
+        cursor.execute("SELECT PaymentID, TuitionID FROM Payment WHERE PaymentID = %s", (payment_id,))
+        pay_row = cursor.fetchone()
+        if not pay_row:
+            return json_error("Payment record not found.", 404)
+
+        tuition_id = pay_row["TuitionID"]
+        cursor.execute("DELETE FROM Payment WHERE PaymentID = %s", (payment_id,))
+        new_status = recalculate_tuition_status(cursor, tuition_id)
+        conn.commit()
+        return json_ok(
+            data={"tuition_id": tuition_id, "new_status": new_status},
+            message="Deleted payment #" + str(payment_id) + " (invoice status: " + str(new_status) + ").",
         )
     except mysql.connector.Error as exc:
         conn.rollback()
@@ -4921,6 +5024,9 @@ def api_guardian_child_detail(student_number):
     finally:
         cursor.close()
         conn.close()
+
+
+register_timetable(app, get_db_connection, require_role, json_ok, json_error)
 
 
 if __name__ == "__main__":

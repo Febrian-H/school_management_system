@@ -23,36 +23,36 @@ INSERT INTO User (UserID, FirstName, LastName, Gender, Email, PasswordHash, IsAc
 (15, 'Liam', 'Okafor', 'M', 'liam.okafor@school.edu', 'pbkdf2:sha256:1000000$d9gl4KDvJ2F4ud3x$0a2427911a9fb1412a541ae1e782b9e719bb974b91c8e61e7ad5a4bdc6dc70ff', TRUE);
 
 INSERT INTO Admin (UserID, AdminNumber) VALUES
-(1, 'ADM0000001');
+(1, 'ADM2026001');
 
 INSERT INTO Teacher (UserID, TeacherNumber) VALUES
-(2, 'TCH0000001'),
-(3, 'TCH0000002'),
-(4, 'TCH0000003'),
-(5, 'TCH0000004');
+(2, 'TCH2026001'),
+(3, 'TCH2026002'),
+(4, 'TCH2026003'),
+(5, 'TCH2026004');
 
 INSERT INTO Guardian (UserID, GuardianNumber) VALUES
-(6, 'GRD0000001'),
-(7, 'GRD0000002'),
-(8, 'GRD0000003');
+(6, 'GRD2026001'),
+(7, 'GRD2026002'),
+(8, 'GRD2026003');
 
 INSERT INTO Student (UserID, StudentNumber) VALUES
-(9, 'STU0000001'),
-(10, 'STU0000002'),
-(11, 'STU0000003'),
-(12, 'STU0000004'),
-(13, 'STU0000005'),
-(14, 'STU0000006'),
-(15, 'STU0000007');
+(9, 'STU2026001'),
+(10, 'STU2026002'),
+(11, 'STU2026003'),
+(12, 'STU2026004'),
+(13, 'STU2026005'),
+(14, 'STU2026006'),
+(15, 'STU2026007');
 
 INSERT INTO StudentGuardian (StudentNumber, GuardianNumber, RelationshipType, IsPrimary) VALUES
-('STU0000001', 'GRD0000001', 'Mother', TRUE),
-('STU0000005', 'GRD0000001', 'Mother', TRUE),
-('STU0000002', 'GRD0000002', 'Father', TRUE),
-('STU0000006', 'GRD0000002', 'Father', TRUE),
-('STU0000003', 'GRD0000003', 'Mother', TRUE),
-('STU0000004', 'GRD0000003', 'Mother', TRUE),
-('STU0000007', 'GRD0000003', 'Aunt', TRUE);
+('STU2026001', 'GRD2026001', 'Mother', TRUE),
+('STU2026005', 'GRD2026001', 'Mother', TRUE),
+('STU2026002', 'GRD2026002', 'Father', TRUE),
+('STU2026006', 'GRD2026002', 'Father', TRUE),
+('STU2026003', 'GRD2026003', 'Mother', TRUE),
+('STU2026004', 'GRD2026003', 'Mother', TRUE),
+('STU2026007', 'GRD2026003', 'Aunt', TRUE);
 
 -- 2. ACADEMIC STRUCTURE & CLASS MANAGEMENT
 
@@ -68,29 +68,29 @@ INSERT INTO Subject (SubjectID, SubjectName, IsCore) VALUES
 ('ART', 'Visual Arts', FALSE);
 
 INSERT INTO Class (ClassID, AcademicYearID, HomeroomTeacher, ClassName, GradeLevel) VALUES
-(1, 'AY2026-2027', 'TCH0000001', 'Grade 9A', '9'),
-(2, 'AY2026-2027', 'TCH0000002', 'Grade 10A', '10'),
-(3, 'AY2027-2028', 'TCH0000002', 'Grade 10A', '10'),
-(4, 'AY2027-2028', 'TCH0000003', 'Grade 11A', '11');
+(1, 'AY2026-2027', 'TCH2026001', 'Grade 9A', '9'),
+(2, 'AY2026-2027', 'TCH2026002', 'Grade 10A', '10'),
+(3, 'AY2027-2028', 'TCH2026002', 'Grade 10A', '10'),
+(4, 'AY2027-2028', 'TCH2026003', 'Grade 11A', '11');
 
 INSERT INTO ClassPlacement (ClassPlacementID, StudentID, ClassID, Status, DateAssigned) VALUES
-(1, 'STU0000001', 1, 'Active', '2026-08-17'),
-(2, 'STU0000002', 1, 'Active', '2026-08-17'),
-(3, 'STU0000003', 1, 'Active', '2026-08-17'),
-(4, 'STU0000004', 1, 'Active', '2026-08-17'),
-(5, 'STU0000005', 2, 'Active', '2026-08-17'),
-(6, 'STU0000006', 2, 'Active', '2026-08-17'),
-(7, 'STU0000007', 2, 'Active', '2026-08-17');
+(1, 'STU2026001', 1, 'Active', '2026-08-17'),
+(2, 'STU2026002', 1, 'Active', '2026-08-17'),
+(3, 'STU2026003', 1, 'Active', '2026-08-17'),
+(4, 'STU2026004', 1, 'Active', '2026-08-17'),
+(5, 'STU2026005', 2, 'Active', '2026-08-17'),
+(6, 'STU2026006', 2, 'Active', '2026-08-17'),
+(7, 'STU2026007', 2, 'Active', '2026-08-17');
 
 INSERT INTO Teaching (TeachingID, TeacherID, ClassID, SubjectID) VALUES
-(1, 'TCH0000001', 1, 'MATH'),
-(2, 'TCH0000002', 1, 'SCI'),
-(3, 'TCH0000003', 1, 'ENG'),
-(4, 'TCH0000004', 1, 'CS'),
-(5, 'TCH0000001', 2, 'MATH'),
-(6, 'TCH0000002', 2, 'SCI'),
-(7, 'TCH0000003', 2, 'ENG'),
-(8, 'TCH0000004', 2, 'ART');
+(1, 'TCH2026001', 1, 'MATH'),
+(2, 'TCH2026002', 1, 'SCI'),
+(3, 'TCH2026003', 1, 'ENG'),
+(4, 'TCH2026004', 1, 'CS'),
+(5, 'TCH2026001', 2, 'MATH'),
+(6, 'TCH2026002', 2, 'SCI'),
+(7, 'TCH2026003', 2, 'ENG'),
+(8, 'TCH2026004', 2, 'ART');
 
 INSERT INTO StudentSubject (ClassPlacementID, TeachingID) VALUES
 (1, 1), (1, 2), (1, 3), (1, 4),
@@ -100,6 +100,28 @@ INSERT INTO StudentSubject (ClassPlacementID, TeachingID) VALUES
 (5, 5), (5, 6), (5, 7), (5, 8),
 (6, 5), (6, 6), (6, 7), (6, 8),
 (7, 5), (7, 6), (7, 7);
+
+INSERT INTO Timetable (TeachingID, DayOfWeek, StartTime, EndTime, Room) VALUES
+(1, 1, '07:30', '09:00', 'Room 101'),
+(2, 1, '09:15', '10:45', 'Room 102'),
+(7, 1, '07:30', '09:00', 'Room 201'),
+(8, 1, '09:15', '10:45', 'Room 202'),
+(3, 2, '07:30', '09:00', 'Room 103'),
+(4, 2, '09:15', '10:45', 'Lab 1'),
+(5, 2, '07:30', '09:00', 'Room 101'),
+(6, 2, '09:15', '10:45', 'Room 102'),
+(2, 3, '07:30', '09:00', 'Room 102'),
+(1, 3, '09:15', '10:45', 'Room 101'),
+(8, 3, '07:30', '09:00', 'Room 202'),
+(7, 3, '09:15', '10:45', 'Room 201'),
+(4, 4, '07:30', '09:00', 'Lab 1'),
+(3, 4, '09:15', '10:45', 'Room 103'),
+(6, 4, '07:30', '09:00', 'Room 102'),
+(5, 4, '09:15', '10:45', 'Room 101'),
+(1, 5, '07:30', '09:00', 'Room 101'),
+(3, 5, '09:15', '10:45', 'Room 103'),
+(6, 5, '07:30', '09:00', 'Room 102'),
+(8, 5, '09:15', '10:45', 'Room 202');
 
 -- 3. ATTENDANCE LOGS
 
@@ -286,9 +308,10 @@ INSERT INTO Tuition (TuitionID, ClassPlacementID, BillingPeriod, AmountDue, Stat
 (9, 7, '2026-2027 Fall Term', 2700.00, 'Unpaid', '2027-01-15');
 
 INSERT INTO Payment (TuitionID, GuardianID, AmountPaid, Method, DatePaid) VALUES
-(1, 'GRD0000001', 2500.00, 'Bank Transfer', '2026-08-25'),
-(2, 'GRD0000001', 1000.00, 'Credit Card', '2026-12-01'),
-(3, 'GRD0000002', 2500.00, 'Bank Transfer', '2026-08-28'),
-(5, 'GRD0000003', 1500.00, 'Check', '2026-09-02'),
-(6, 'GRD0000001', 2700.00, 'Bank Transfer', '2026-08-25'),
-(8, 'GRD0000002', 2700.00, 'Credit Card', '2026-08-29');
+(1, 'GRD2026001', 2500.00, 'Bank Transfer', '2026-08-25'),
+(2, 'GRD2026001', 1000.00, 'Credit Card', '2026-12-01'),
+(3, 'GRD2026002', 2500.00, 'Bank Transfer', '2026-08-28'),
+(5, 'GRD2026003', 1500.00, 'Check', '2026-09-02'),
+(6, 'GRD2026001', 2700.00, 'Bank Transfer', '2026-08-25'),
+(8, 'GRD2026002', 2700.00, 'Credit Card', '2026-08-29');
+

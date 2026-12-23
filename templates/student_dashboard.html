@@ -14,6 +14,7 @@
             </div>
             <nav class="sidebar-nav" aria-label="Student Navigation">
                 <button type="button" class="nav-btn active" data-target="tab-student-overview">Profile &amp; Subjects</button>
+                <button type="button" class="nav-btn" data-target="tab-timetable">Timetable</button>
                 <button type="button" class="nav-btn" data-target="tab-student-attendance">My Attendance</button>
                 <button type="button" class="nav-btn" data-target="tab-student-grades">Coursework &amp; Grades</button>
             </nav>
@@ -31,7 +32,7 @@
         <header class="top-header">
             <div>
                 <h1>Student Academic Portal</h1>
-                <p class="top-header-subtitle">View your homeroom class, attendance, coursework submissions, grades, and printable report card.</p>
+                <p class="top-header-subtitle">View your homeroom class, weekly timetable, attendance, coursework submissions, grades, and printable report card.</p>
             </div>
             <div class="inline-controls">
                 <a href="{{ url_for('report_card_page', student_number=user.role_number, semester='S1') }}" class="btn btn-primary">Report Card (S1)</a>
@@ -59,6 +60,14 @@
                         <div class="stat-label">Attendance Rate</div>
                         <div class="stat-value" id="stu-stat-attendance">100%</div>
                     </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h2 class="card-title">Classes on this day</h2>
+                        <input type="date" id="stu-timetable-date" aria-label="Timetable date">
+                    </div>
+                    <div id="student-day-list" class="day-lesson-list"></div>
                 </div>
 
                 <div class="card">
@@ -166,6 +175,19 @@
                             <tbody id="student-assessments-body"></tbody>
                         </table>
                     </div>
+                </div>
+            </section>
+
+            <section id="tab-timetable" class="tab-panel">
+                <div class="card timetable-shell">
+                    <div class="timetable-toolbar">
+                        <div id="timetable-now" class="timetable-now"></div>
+                        <div class="inline-controls">
+                            <button type="button" id="timetable-print" class="btn btn-secondary">Print week</button>
+                        </div>
+                    </div>
+                    <div id="timetable-legend" class="tt-legend"></div>
+                    <div id="timetable-board" class="timetable-board"></div>
                 </div>
             </section>
         </main>
