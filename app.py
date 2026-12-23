@@ -5,7 +5,8 @@ import os
 from dotenv import load_dotenv
 from flask import Flask, jsonify, redirect, render_template, request, session, url_for
 import mysql.connector
-from timetable import register_timetable
+from timetable import (lessons_outside_year, lock_timetable, register_timetable,
+                       teaching_conflict)
 from werkzeug.security import check_password_hash, generate_password_hash
 
 # Load environment variables from .env if present
@@ -1203,6 +1204,7 @@ def api_update_academic_year(year_id):
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
     try:
+        lock_timetable(cursor)
         cursor.execute(
             "SELECT AcademicYearID FROM AcademicYear WHERE AcademicYearID = %s",
             (year_id,),
@@ -1221,6 +1223,10 @@ def api_update_academic_year(year_id):
             """,
             (year_name, date_start, date_end, is_active, year_id),
         )
+        problem = "Lessons on the timetable would fall outside the academic year. Move or delete them first." if lessons_outside_year(cursor) else None
+        if problem:
+            conn.rollback()
+            return json_error(problem, 409)
         conn.commit()
         return json_ok(message="Academic year '" + year_name + "' updated.")
     except mysql.connector.Error as exc:
@@ -1354,6 +1360,7 @@ def api_update_subject(subject_id):
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
     try:
+        lock_timetable(cursor)
         cursor.execute("SELECT SubjectID FROM Subject WHERE SubjectID = %s", (clean_id,))
         if not cursor.fetchone():
             return json_error("Subject not found.", 404)
@@ -1366,6 +1373,12 @@ def api_update_subject(subject_id):
             """,
             (subject_name, is_core, clean_id),
         )
+        cursor.execute("SELECT TeachingID FROM Teaching WHERE SubjectID = %s", (clean_id,))
+        for row in cursor.fetchall():
+            problem = teaching_conflict(cursor, row["TeachingID"])
+            if problem:
+                conn.rollback()
+                return json_error(problem, 409)
         conn.commit()
         return json_ok(message="Subject '" + clean_id + "' updated.")
     except mysql.connector.Error as exc:
@@ -1537,6 +1550,7 @@ def api_update_class(class_id):
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
     try:
+        lock_timetable(cursor)
         cursor.execute(
             "SELECT ClassID, AcademicYearID FROM Class WHERE ClassID = %s",
             (class_id,),
@@ -1608,6 +1622,10 @@ def api_update_class(class_id):
             """,
             (academic_year_id, homeroom_teacher, class_name, grade_level, class_id),
         )
+        problem = "Lessons on the timetable would fall outside the academic year. Move or delete them first." if lessons_outside_year(cursor) else None
+        if problem:
+            conn.rollback()
+            return json_error(problem, 409)
         conn.commit()
         return json_ok(message="Class '" + class_name + "' updated.")
     except mysql.connector.Error as exc:
@@ -2199,6 +2217,7 @@ def api_update_placement(placement_id):
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
     try:
+        lock_timetable(cursor)
         cursor.execute(
             """
             SELECT cp.ClassPlacementID, cp.StudentID, cp.ClassID, cp.Status, c.AcademicYearID
@@ -2340,6 +2359,12 @@ def api_update_placement(placement_id):
             """,
             (new_class_id, status, date_assigned, placement_id),
         )
+        cursor.execute("SELECT TeachingID FROM StudentSubject WHERE ClassPlacementID = %s", (placement_id,))
+        for row in cursor.fetchall():
+            problem = teaching_conflict(cursor, row["TeachingID"])
+            if problem:
+                conn.rollback()
+                return json_error(problem, 409)
         conn.commit()
         return json_ok(
             message="Updated placement #" + str(placement_id) + " (" + target_cls["ClassName"] + ", " + status + ")."
@@ -2498,6 +2523,7 @@ def api_update_teaching(teaching_id):
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
     try:
+        lock_timetable(cursor)
         cursor.execute(
             "SELECT TeachingID, ClassID, SubjectID FROM Teaching WHERE TeachingID = %s",
             (teaching_id,),
@@ -2547,6 +2573,10 @@ def api_update_teaching(teaching_id):
             """,
             (teacher_id, class_id, subject_id, teaching_id),
         )
+        problem = teaching_conflict(cursor, teaching_id) or ("Lessons on the timetable would fall outside the academic year. Move or delete them first." if lessons_outside_year(cursor) else None)
+        if problem:
+            conn.rollback()
+            return json_error(problem, 409)
         conn.commit()
         return json_ok(message="Teaching assignment updated.")
     except mysql.connector.Error as exc:
@@ -2573,7 +2603,7 @@ def api_delete_teaching(teaching_id):
     except mysql.connector.Error:
         conn.rollback()
         return json_error(
-            "Cannot delete this teaching assignment because students or assessments are already linked to it.",
+            "Cannot delete this teaching assignment because students, assessments or timetable lessons are linked to it. Remove those first.",
             409,
         )
     finally:
@@ -2724,6 +2754,7 @@ def api_add_student_subject():
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
     try:
+        lock_timetable(cursor)
         cursor.execute("SELECT ClassID FROM ClassPlacement WHERE ClassPlacementID = %s", (placement_id,))
         cp_row = cursor.fetchone()
         cursor.execute("SELECT ClassID FROM Teaching WHERE TeachingID = %s", (teaching_id,))
@@ -2744,6 +2775,10 @@ def api_add_student_subject():
             "INSERT INTO StudentSubject (ClassPlacementID, TeachingID) VALUES (%s, %s)",
             (placement_id, teaching_id),
         )
+        problem = teaching_conflict(cursor, teaching_id)
+        if problem:
+            conn.rollback()
+            return json_error(problem, 409)
         conn.commit()
         return json_ok(message="Student subject enrollment added.")
     except mysql.connector.Error as exc:

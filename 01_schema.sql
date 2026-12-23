@@ -1,4 +1,4 @@
-DROP schema IF EXISTS schoolmanagementsystem;
+DROP DATABASE IF EXISTS SchoolManagementSystem;
 CREATE DATABASE IF NOT EXISTS SchoolManagementSystem;
 USE SchoolManagementSystem;
 
@@ -153,17 +153,19 @@ CREATE TABLE StudentSubject (
 CREATE TABLE Timetable (
     TimetableID INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     TeachingID INT UNSIGNED NOT NULL,
-    DayOfWeek TINYINT UNSIGNED NOT NULL, -- 1 = Monday ... 6 = Saturday
+    SeriesID CHAR(32) NOT NULL, -- shared by lessons created as one weekly repeat
+    LessonDate DATE NOT NULL,
     StartTime TIME NOT NULL,
     EndTime TIME NOT NULL,
     Room VARCHAR(30),
 
     FOREIGN KEY (TeachingID) REFERENCES Teaching (TeachingID)
-        ON DELETE CASCADE
+        ON DELETE RESTRICT
         ON UPDATE CASCADE,
 
-    CONSTRAINT CHK_Timetable_Day CHECK (DayOfWeek BETWEEN 1 AND 6),
-    CONSTRAINT CHK_Timetable_Times CHECK (StartTime < EndTime)
+    CONSTRAINT CHK_Timetable_Times CHECK (StartTime < EndTime),
+    INDEX IDX_Timetable_Date (LessonDate),
+    INDEX IDX_Timetable_Series (SeriesID)
 );
 
 CREATE TABLE Attendance (
@@ -280,16 +282,3 @@ CREATE TABLE SemesterGrade (
 
     CONSTRAINT UQ_SemesterGrade UNIQUE (ClassPlacementID, TeachingID, Semester)
 );
-
-CREATE TABLE Session (
-    SessionID INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    TeachingID INT UNSIGNED NOT NULL,
-    SessionDate DATE NOT NULL,
-    StartTime TIME NOT NULL,
-    EndTime TIME NOT NULL,
-    Room VARCHAR(30),
-    ShortDescription VARCHAR(255),
-    FOREIGN KEY (TeachingID) REFERENCES Teaching (TeachingID)
-        ON DELETE CASCADE ON UPDATE CASCADE,
-    CONSTRAINT CHK_Session_Times CHECK (StartTime < EndTime)
-)

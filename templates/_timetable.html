@@ -1,0 +1,50 @@
+<section id="tab-timetable" class="tab-panel">
+    <div class="card timetable-shell">
+        <div class="tt-toolbar">
+            <h2 class="card-title" id="tt-range">Timetable</h2>
+            <div class="inline-controls tt-actions">
+                <button type="button" class="btn btn-secondary" id="tt-prev" aria-label="Previous">&lsaquo;</button>
+                <button type="button" class="btn btn-secondary" id="tt-today">Today</button>
+                <button type="button" class="btn btn-secondary" id="tt-next" aria-label="Next">&rsaquo;</button>
+                <input type="date" id="tt-jump" aria-label="Go to date">
+                <select id="tt-view" aria-label="View">
+                    <option value="week">Week</option>
+                    <option value="month">Month</option>
+                </select>
+                {% if user.role == "Admin" %}
+                <select id="timetable-class" aria-label="Class"><option value="">All classes</option></select>
+                {% endif %}
+                <button type="button" id="timetable-print" class="btn btn-secondary">Print</button>
+            </div>
+        </div>
+        <p id="timetable-now" class="muted-text"></p>
+        <div id="timetable-legend" class="tt-legend"></div>
+        <div id="timetable-board" class="tt-scroll"></div>
+    </div>
+
+    {% if user.role == "Admin" %}
+    <form id="timetable-form" class="card">
+        <div class="card-header"><h2 class="card-title" id="tt-form-title">Add a lesson</h2></div>
+        <div class="form-grid">
+            <div class="form-group"><label for="tt-teaching">Subject</label><select id="tt-teaching" required></select></div>
+            <div class="form-group"><label for="tt-date">Date</label><input type="date" id="tt-date" required></div>
+            <div class="form-group"><label for="tt-start">Start</label><input type="time" id="tt-start" required></div>
+            <div class="form-group"><label for="tt-end">End</label><input type="time" id="tt-end" required></div>
+            <div class="form-group"><label for="tt-room">Room</label><input type="text" id="tt-room" maxlength="30" placeholder="Optional"></div>
+            <div class="form-group" id="tt-repeat-group"><label for="tt-repeat">Repeat weekly until</label><input type="date" id="tt-repeat"></div>
+            <div class="form-group" id="tt-scope-group" hidden><label for="tt-scope">Apply to</label>
+                <select id="tt-scope">
+                    <option value="one">This lesson only</option>
+                    <option value="following">This and following lessons</option>
+                    <option value="all">The whole series</option>
+                </select>
+            </div>
+        </div>
+        <div class="inline-controls">
+            <button type="submit" id="tt-submit" class="btn btn-primary">Add lesson</button>
+            <button type="button" id="tt-delete" class="btn btn-danger" hidden>Delete</button>
+            <button type="button" id="tt-cancel" class="btn btn-secondary" hidden>Cancel</button>
+        </div>
+    </form>
+    {% endif %}
+</section>

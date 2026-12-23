@@ -101,7 +101,9 @@ INSERT INTO StudentSubject (ClassPlacementID, TeachingID) VALUES
 (6, 5), (6, 6), (6, 7), (6, 8),
 (7, 5), (7, 6), (7, 7);
 
-INSERT INTO Timetable (TeachingID, DayOfWeek, StartTime, EndTime, Room) VALUES
+-- Weekly pattern (DayNo: 1 = Monday), expanded into dated lessons for the whole academic year
+CREATE TEMPORARY TABLE WeeklyPattern (TeachingID INT, DayNo INT, StartTime TIME, EndTime TIME, Room VARCHAR(30));
+INSERT INTO WeeklyPattern VALUES
 (1, 1, '07:30', '09:00', 'Room 101'),
 (2, 1, '09:15', '10:45', 'Room 102'),
 (7, 1, '07:30', '09:00', 'Room 201'),
@@ -122,6 +124,18 @@ INSERT INTO Timetable (TeachingID, DayOfWeek, StartTime, EndTime, Room) VALUES
 (3, 5, '09:15', '10:45', 'Room 103'),
 (6, 5, '07:30', '09:00', 'Room 102'),
 (8, 5, '09:15', '10:45', 'Room 202');
+
+INSERT INTO Timetable (TeachingID, SeriesID, LessonDate, StartTime, EndTime, Room)
+WITH RECURSIVE Calendar (Day) AS (
+    SELECT DateStart FROM AcademicYear WHERE AcademicYearID = 'AY2026-2027'
+    UNION ALL
+    SELECT Day + INTERVAL 1 DAY FROM Calendar
+    WHERE Day < (SELECT DateEnd FROM AcademicYear WHERE AcademicYearID = 'AY2026-2027')
+)
+SELECT p.TeachingID, MD5(CONCAT_WS('-', p.TeachingID, p.DayNo, p.StartTime)), c.Day, p.StartTime, p.EndTime, p.Room
+FROM Calendar c JOIN WeeklyPattern p ON p.DayNo = WEEKDAY(c.Day) + 1;
+
+DROP TEMPORARY TABLE WeeklyPattern;
 
 -- 3. ATTENDANCE LOGS
 

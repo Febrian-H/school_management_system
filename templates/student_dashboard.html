@@ -32,7 +32,7 @@
         <header class="top-header">
             <div>
                 <h1>Student Academic Portal</h1>
-                <p class="top-header-subtitle">View your homeroom class, weekly timetable, attendance, coursework submissions, grades, and printable report card.</p>
+                <p class="top-header-subtitle">View your homeroom class, timetable, attendance, coursework submissions, grades, and printable report card.</p>
             </div>
             <div class="inline-controls">
                 <a href="{{ url_for('report_card_page', student_number=user.role_number, semester='S1') }}" class="btn btn-primary">Report Card (S1)</a>
@@ -178,18 +178,7 @@
                 </div>
             </section>
 
-            <section id="tab-timetable" class="tab-panel">
-                <div class="card timetable-shell">
-                    <div class="timetable-toolbar">
-                        <div id="timetable-now" class="timetable-now"></div>
-                        <div class="inline-controls">
-                            <button type="button" id="timetable-print" class="btn btn-secondary">Print week</button>
-                        </div>
-                    </div>
-                    <div id="timetable-legend" class="tt-legend"></div>
-                    <div id="timetable-board" class="timetable-board"></div>
-                </div>
-            </section>
+            {% include "_timetable.html" %}
         </main>
     </div>
 </div>

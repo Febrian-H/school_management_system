@@ -32,7 +32,7 @@
         <header class="top-header">
             <div>
                 <h1>Teacher Classroom &amp; Gradebook Portal</h1>
-                <p class="top-header-subtitle">Manage homeroom rosters, your weekly timetable, daily attendance, weighted assessments, and student grades.</p>
+                <p class="top-header-subtitle">Manage homeroom rosters, your timetable, daily attendance, weighted assessments, and student grades.</p>
             </div>
             <label class="year-toggle-pill" title="Show only classes and subject sections in the active academic year">
                 <input type="checkbox" id="teacher-active-year-only" checked>
@@ -231,18 +231,7 @@
                 </div>
             </section>
 
-            <section id="tab-timetable" class="tab-panel">
-                <div class="card timetable-shell">
-                    <div class="timetable-toolbar">
-                        <div id="timetable-now" class="timetable-now"></div>
-                        <div class="inline-controls">
-                            <button type="button" id="timetable-print" class="btn btn-secondary">Print week</button>
-                        </div>
-                    </div>
-                    <div id="timetable-legend" class="tt-legend"></div>
-                    <div id="timetable-board" class="timetable-board"></div>
-                </div>
-            </section>
+            {% include "_timetable.html" %}
         </main>
     </div>
 </div>

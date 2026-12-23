@@ -2556,6 +2556,8 @@ async function loadGuardianChildData(studentNumber) {
         selectEl.value = studentNumber;
     }
 
+    document.dispatchEvent(new CustomEvent("childchange", { detail: studentNumber }));
+
     const res = await apiRequest("/api/guardian/child/" + encodeURIComponent(studentNumber), "GET");
     if (!res || !res.data) {
         return;
@@ -2735,57 +2737,234 @@ function initReportCardPage() {
 // ENTRY POINT
 // ============================================================================
 
+const TT_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+function ttIso(d) {
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
+function ttParse(text) { return new Date(text + "T00:00:00"); }
+function ttAdd(d, days) { const x = new Date(d); x.setDate(x.getDate() + days); return x; }
+function ttMonday(d) { return ttAdd(d, -((d.getDay() + 6) % 7)); }
+function ttMinutes(t) { return Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)); }
+function ttTone(id) {
+    let h = 0;
+    for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) % 997;
+    return "tt-tone-" + (h % 8);
+}
+function ttLabel(d, options) { return d.toLocaleDateString("en-GB", options); }
+
+/* Puts overlapping lessons of one day side by side. */
+function ttLanes(lessons) {
+    let ends = [], group = [], groupEnd = 0, most = 1;
+    const close = () => { group.forEach(l => l.lanes = ends.length); most = Math.max(most, ends.length); ends = []; group = []; };
+    lessons.forEach(l => {
+        if (ttMinutes(l.start) >= groupEnd) close();
+        let lane = ends.findIndex(end => end <= ttMinutes(l.start));
+        if (lane < 0) lane = ends.length;
+        ends[lane] = ttMinutes(l.end);
+        groupEnd = Math.max(groupEnd, ends[lane]);
+        l.lane = lane;
+        group.push(l);
+    });
+    close();
+    return most;
+}
+
 async function initTimetable() {
     const board = document.getElementById("timetable-board");
     if (!board) return;
-    const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    const $ = id => document.getElementById(id);
     const role = document.body.getAttribute("data-role");
-    const classSelect = document.getElementById("timetable-class");
-    const childSelect = document.getElementById("timetable-child");
-    let cached = [];
+    const classSelect = $("timetable-class");
+    const form = $("timetable-form");
+    const dayInput = $("stu-timetable-date");
+    let anchor = new Date(), child = "", lessons = [], teachings = [], editing = null, sequence = 0;
+
+    async function fetchRange(from, to) {
+        const q = new URLSearchParams({ from: ttIso(from), to: ttIso(to) });
+        if (classSelect && classSelect.value) q.set("class_id", classSelect.value);
+        if (child) q.set("student", child);
+        const response = await apiRequest("/api/timetable?" + q, "GET");
+        return response ? response.data : null;
+    }
+
+    function range() {
+        if ($("tt-view").value === "week") return [ttMonday(anchor), ttAdd(ttMonday(anchor), 6)];
+        const first = ttMonday(new Date(anchor.getFullYear(), anchor.getMonth(), 1));
+        const last = ttAdd(ttMonday(new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0)), 6);
+        return [first, last];
+    }
 
     async function refresh() {
-        let url = "/api/timetable";
-        if (role === "Admin" && classSelect && classSelect.value) url += "?class_id=" + encodeURIComponent(classSelect.value);
-        const response = await apiRequest(url, "GET");
-        if (!response) return;
-        const data = response.data || {};
-        cached = data.lessons || [];
-        if (classSelect && data.classes) {
+        if (role === "Guardian" && !child) return;
+        const mine = ++sequence;
+        const [from, to] = range();
+        const data = await fetchRange(from, to);
+        if (!data || mine !== sequence) return;
+        lessons = data.lessons;
+        if (data.classes) {
             const prior = classSelect.value;
-            classSelect.innerHTML = '<option value="">All classes</option>' + data.classes.map(c => '<option value="' + escapeHtml(c.id) + '">' + escapeHtml(c.name) + '</option>').join("");
-            if (prior) classSelect.value = prior;
-            document.getElementById("timetable-class-wrap").hidden = false;
+            classSelect.innerHTML = '<option value="">All classes</option>' + data.classes.map(c => '<option value="' + c.id + '">' + escapeHtml(c.name) + "</option>").join("");
+            classSelect.value = prior;
         }
-        if (childSelect && data.children) {
-            const prior = childSelect.value;
-            childSelect.innerHTML = data.children.map(c => '<option value="' + escapeHtml(c.id) + '">' + escapeHtml(c.name) + '</option>').join("");
-            if (prior) childSelect.value = prior;
-            document.getElementById("timetable-child-wrap").hidden = false;
-            if (childSelect.value) cached = cached.filter(item => String(item.student_number) === childSelect.value);
+        if (form && data.teachings) {
+            const select = $("tt-teaching"), prior = select.value;
+            teachings = data.teachings;
+            select.innerHTML = teachings.filter(t => t.year_end >= todayDateString() || (editing && editing.teaching_id === t.id))
+                .map(t => '<option value="' + t.id + '">' + escapeHtml(t.label) + "</option>").join("");
+            if (editing) select.value = editing.teaching_id;
+            else if (prior) select.value = prior;
         }
-        render();
-        if (role === "Admin" && data.teachings) {
-            const teaching = document.getElementById("tt-teaching");
-            if (teaching) teaching.innerHTML = data.teachings.map(t => '<option value="' + escapeHtml(t.id) + '">' + escapeHtml(t.label) + '</option>').join("");
-        }
+        render(from, to);
+        showNow();
+        showDay();
     }
-    function render() {
-        board.innerHTML = days.map((day, index) => {
-            const lessons = cached.filter(item => Number(item.day) === index + 1).sort((a,b) => a.start.localeCompare(b.start));
-            return '<section class="tt-day"><header class="tt-day-head"><span class="tt-day-index">0' + (index + 1) + '</span><div><h3>' + day + '</h3><span>' + lessons.length + (lessons.length === 1 ? ' class' : ' classes') + '</span></div></header><div class="tt-day-lessons">' + (lessons.length ? lessons.map((item, i) => '<article class="tt-session tt-tone-' + (i % 5 + 1) + '"><div class="tt-session-time">' + escapeHtml(item.start) + '<span>–</span>' + escapeHtml(item.end) + '</div><h4>' + escapeHtml(item.subject) + '</h4><p>' + escapeHtml(item.class_name) + '</p><div class="tt-session-meta"><span>◷ ' + escapeHtml(item.teacher) + '</span>' + (item.room ? '<span>⌖ ' + escapeHtml(item.room) + '</span>' : '') + '</div></article>').join('') : '<div class="tt-empty"><span>✦</span><small>A little breathing room</small></div>') + '</div></section>';
-        }).join("");
+
+    function card(l, style) {
+        const tag = role === "Admin" ? "button" : "div";
+        const tip = [l.subject, l.start + "–" + l.end, l.class_name, l.teacher, l.room || ""].join("\n");
+        return "<" + tag + (tag === "button" ? ' type="button"' : "") + ' class="tt-lesson ' + ttTone(l.subject_id) + '" data-lesson="' + l.id + '" title="' + escapeHtml(tip) + '"' + (style ? ' style="' + style + '"' : "") + ">" +
+            "<strong>" + escapeHtml(l.subject) + "</strong><span>" + l.start + "–" + l.end + "</span>" +
+            (style ? "<span>" + escapeHtml(l.class_name) + "</span><span>" + escapeHtml(l.teacher) + "</span><span>" + escapeHtml(l.room || "") + "</span>" : "") +
+            "</" + tag + ">";
     }
-    if (classSelect) classSelect.addEventListener("change", refresh);
-    if (childSelect) childSelect.addEventListener("change", refresh);
-    const print = document.getElementById("timetable-print");
-    if (print) print.addEventListener("click", () => window.print());
-    const form = document.getElementById("timetable-form");
-    if (form) form.addEventListener("submit", async event => {
-        event.preventDefault();
-        const result = await apiRequest("/api/timetable", "POST", {teaching_id: document.getElementById("tt-teaching").value, day: document.getElementById("tt-day").value, start: document.getElementById("tt-start").value, end: document.getElementById("tt-end").value, room: document.getElementById("tt-room").value});
-        if (result) { form.reset(); await refresh(); }
+
+    function dayButton(d, text) {
+        const today = ttIso(d) === todayDateString() ? " tt-is-today" : "";
+        return '<button type="button" class="tt-date' + today + '" data-day="' + ttIso(d) + '">' + text + "</button>";
+    }
+
+    function renderWeek(from) {
+        const first = Math.floor(Math.min(420, ...lessons.map(l => ttMinutes(l.start))) / 60);
+        const last = Math.ceil(Math.max(960, ...lessons.map(l => ttMinutes(l.end))) / 60);
+        const hour = 80, height = (last - first) * hour;
+        let widths = "52px", heads = "<div></div>", body = '<div class="tt-hours" style="height:' + height + 'px">';
+        for (let h = first; h < last; h++) body += '<span style="top:' + (h - first) * hour + 'px">' + String(h).padStart(2, "0") + ":00</span>";
+        body += "</div>";
+        for (let i = 0; i < 7; i++) {
+            const d = ttAdd(from, i);
+            const items = lessons.filter(l => l.date === ttIso(d));
+            const lanes = ttLanes(items);
+            widths += " minmax(" + Math.max(70, lanes * 72) + "px, " + lanes + "fr)";
+            heads += dayButton(d, TT_DAYS[i] + " " + d.getDate());
+            body += '<div class="tt-column" style="height:' + height + 'px">' + items.map(l => card(l,
+                "top:" + (ttMinutes(l.start) - first * 60) * hour / 60 + "px;height:" + ((ttMinutes(l.end) - ttMinutes(l.start)) * hour / 60 - 2) + "px;" +
+                "left:" + l.lane * 100 / l.lanes + "%;width:" + 100 / l.lanes + "%")).join("") + "</div>";
+        }
+        return '<div class="tt-week" style="grid-template-columns:' + widths + '">' + heads + body + "</div>";
+    }
+
+    function renderMonth(from, to) {
+        let html = '<div class="tt-month">' + TT_DAYS.map(n => "<b>" + n + "</b>").join("");
+        for (let d = from; d <= to; d = ttAdd(d, 1)) {
+            const items = lessons.filter(l => l.date === ttIso(d));
+            html += '<div class="tt-cell' + (d.getMonth() === anchor.getMonth() ? "" : " tt-outside") + '">' + dayButton(d, d.getDate()) +
+                items.slice(0, 4).map(l => card(l)).join("") +
+                (items.length > 4 ? '<button type="button" class="tt-date" data-day="' + ttIso(d) + '">+' + (items.length - 4) + " more</button>" : "") + "</div>";
+        }
+        return html + "</div>";
+    }
+
+    function render(from, to) {
+        const week = $("tt-view").value === "week";
+        $("tt-range").textContent = week
+            ? ttLabel(from, { day: "numeric", month: "short" }) + " – " + ttLabel(to, { day: "numeric", month: "short", year: "numeric" })
+            : ttLabel(anchor, { month: "long", year: "numeric" });
+        $("tt-jump").value = ttIso(anchor);
+        const subjects = new Map(lessons.map(l => [l.subject_id, l.subject]));
+        $("timetable-legend").innerHTML = subjects.size
+            ? [...subjects].map(([id, name]) => '<span class="' + ttTone(id) + '">' + escapeHtml(name) + "</span>").join("")
+            : '<em class="muted-text">No lessons in this ' + (week ? "week" : "month") + ".</em>";
+        board.innerHTML = week ? renderWeek(from) : renderMonth(from, to);
+    }
+
+    async function showNow() {
+        const now = new Date();
+        const data = await fetchRange(now, ttAdd(now, 13));
+        if (!data) return;
+        const today = ttIso(now), minute = now.getHours() * 60 + now.getMinutes();
+        const current = data.lessons.filter(l => l.date === today && ttMinutes(l.start) <= minute && ttMinutes(l.end) > minute);
+        const next = data.lessons.find(l => l.date > today || ttMinutes(l.start) > minute);
+        const name = l => l.subject + " (" + l.class_name + ")";
+        $("timetable-now").textContent = current.length
+            ? "Now: " + (current.length > 1 ? current.length + " lessons in progress" : name(current[0]) + " until " + current[0].end)
+            : next ? "Next: " + name(next) + ", " + ttLabel(ttParse(next.date), { weekday: "short", day: "numeric", month: "short" }) + " at " + next.start
+                : "No lessons in the next 14 days.";
+    }
+
+    async function showDay() {
+        if (!dayInput || !dayInput.value) return;
+        const data = await fetchRange(ttParse(dayInput.value), ttParse(dayInput.value));
+        if (!data) return;
+        $("student-day-list").innerHTML = data.lessons.map(l => "<p><strong>" + l.start + "–" + l.end + "</strong> " + escapeHtml(l.subject) + ", " + escapeHtml(l.teacher) + (l.room ? ", " + escapeHtml(l.room) : "") + "</p>").join("") ||
+            '<p class="muted-text">No classes on this day.</p>';
+    }
+
+    function setEditing(lesson) {
+        editing = lesson;
+        $("tt-form-title").textContent = lesson ? "Edit lesson" : "Add a lesson";
+        $("tt-submit").textContent = lesson ? "Save changes" : "Add lesson";
+        $("tt-delete").hidden = $("tt-cancel").hidden = $("tt-scope-group").hidden = !lesson;
+        $("tt-repeat-group").hidden = Boolean(lesson);
+        $("tt-scope").value = "one";
+        if (!lesson) { form.reset(); return; }
+        for (const [field, key] of [["tt-date", "date"], ["tt-start", "start"], ["tt-end", "end"], ["tt-room", "room"]]) $(field).value = lesson[key] || "";
+        const select = $("tt-teaching"), t = teachings.find(x => x.id === lesson.teaching_id);
+        if (t && ![...select.options].some(o => Number(o.value) === t.id)) select.add(new Option(t.label, t.id));
+        select.value = lesson.teaching_id;
+        form.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+
+    board.addEventListener("click", event => {
+        const day = event.target.closest("[data-day]");
+        if (day) {
+            anchor = ttParse(day.dataset.day);
+            $("tt-view").value = "week";
+            if (form && !editing) $("tt-date").value = day.dataset.day;
+            refresh();
+            return;
+        }
+        const item = event.target.closest("[data-lesson]");
+        if (item && form) setEditing(lessons.find(l => String(l.id) === item.dataset.lesson));
     });
+    const step = direction => {
+        anchor = $("tt-view").value === "week" ? ttAdd(anchor, 7 * direction) : new Date(anchor.getFullYear(), anchor.getMonth() + direction, 1);
+        refresh();
+    };
+    $("tt-prev").addEventListener("click", () => step(-1));
+    $("tt-next").addEventListener("click", () => step(1));
+    $("tt-today").addEventListener("click", () => { anchor = new Date(); refresh(); });
+    $("tt-jump").addEventListener("change", event => { if (event.target.value) { anchor = ttParse(event.target.value); refresh(); } });
+    $("tt-view").addEventListener("change", refresh);
+    $("timetable-print").addEventListener("click", () => window.print());
+    if (classSelect) classSelect.addEventListener("change", refresh);
+    if (dayInput) { dayInput.value = todayDateString(); dayInput.addEventListener("change", showDay); }
+    document.addEventListener("childchange", event => { child = event.detail; refresh(); });
+    document.querySelector('.nav-btn[data-target="tab-timetable"]').addEventListener("click", refresh);
+
+    if (form) {
+        $("tt-date").value = todayDateString();
+        $("tt-cancel").addEventListener("click", () => setEditing(null));
+        form.addEventListener("submit", async event => {
+            event.preventDefault();
+            const body = {
+                teaching_id: $("tt-teaching").value, date: $("tt-date").value, start: $("tt-start").value,
+                end: $("tt-end").value, room: $("tt-room").value
+            };
+            if (editing) body.scope = $("tt-scope").value;
+            else body.repeat_until = $("tt-repeat").value;
+            const result = await apiRequest("/api/timetable" + (editing ? "/" + editing.id : ""), editing ? "PUT" : "POST", body);
+            if (!result) return;
+            anchor = ttParse(body.date);
+            if (editing) setEditing(null);
+            refresh();
+        });
+        $("tt-delete").addEventListener("click", async () => {
+            const scope = $("tt-scope").value;
+            if (!window.confirm("Delete " + $("tt-scope").selectedOptions[0].text.toLowerCase() + "?")) return;
+            if (await apiRequest("/api/timetable/" + editing.id + "?scope=" + scope, "DELETE")) { setEditing(null); refresh(); }
+        });
+    }
     await refresh();
 }
 

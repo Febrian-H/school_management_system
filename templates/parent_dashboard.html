@@ -193,22 +193,7 @@
                 </div>
             </section>
 
-            <section id="tab-timetable" class="tab-panel">
-                <div class="card timetable-shell">
-                    <div class="timetable-toolbar">
-                        <div id="timetable-now" class="timetable-now"></div>
-                        <div class="inline-controls">
-                            <label class="timetable-filter" id="timetable-child-wrap" hidden>
-                                <span>Child</span>
-                                <select id="timetable-child" aria-label="Child"></select>
-                            </label>
-                            <button type="button" id="timetable-print" class="btn btn-secondary">Print week</button>
-                        </div>
-                    </div>
-                    <div id="timetable-legend" class="tt-legend"></div>
-                    <div id="timetable-board" class="timetable-board"></div>
-                </div>
-            </section>
+            {% include "_timetable.html" %}
         </main>
     </div>
 </div>

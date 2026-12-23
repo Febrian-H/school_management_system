@@ -717,34 +717,41 @@ tbody tr:last-child td {
     font-size: 13px;
 }
 
-/* Weekly timetable */
-.timetable-shell { overflow: hidden; padding: 22px; background: linear-gradient(145deg,#fff 0%,#f8fbff 100%); }
-.timetable-toolbar { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:20px; }
-.timetable-now { display:flex; align-items:center; gap:12px; color:#17365d; }
-.timetable-now strong,.timetable-now small { display:block; }
-.timetable-now strong { font-size:16px; }
-.timetable-now small { color:#73839a; font-size:12px; margin-top:2px; }
-.tt-live-dot { width:12px; height:12px; border-radius:50%; background:#12b886; box-shadow:0 0 0 5px #d9f8ed; }
-.timetable-board { display:grid; grid-template-columns:repeat(6,minmax(155px,1fr)); gap:12px; overflow-x:auto; padding:2px 2px 10px; }
-.tt-day { min-width:155px; border:1px solid #e3eaf4; border-radius:14px; background:#f7f9fd; overflow:hidden; }
-.tt-day-head { display:flex; align-items:center; gap:10px; padding:14px 12px; color:#17365d; background:linear-gradient(135deg,#eef4ff,#f8faff); border-bottom:1px solid #e3eaf4; }
-.tt-day-index { display:grid; place-items:center; width:34px; height:34px; border-radius:11px; background:#fff; color:#4f6fe8; font-size:12px; font-weight:800; box-shadow:0 3px 10px #233e6712; }
-.tt-day-head h3 { font-size:13px; line-height:1.2; }
-.tt-day-head div span { display:block; color:#8492a7; font-size:10px; margin-top:3px; }
-.tt-day-lessons { display:flex; flex-direction:column; gap:9px; padding:10px; min-height:215px; }
-.tt-session { position:relative; overflow:hidden; border:1px solid #e7ebf4; border-radius:11px; padding:10px; background:#fff; box-shadow:0 4px 12px #243b6010; }
-.tt-session:before { content:""; position:absolute; left:0; top:0; bottom:0; width:4px; background:#5682f4; }
-.tt-tone-2:before {background:#13b89a}.tt-tone-3:before {background:#f5a623}.tt-tone-4:before {background:#a06bf0}.tt-tone-5:before {background:#f16c86}
-.tt-session-time { display:flex; gap:5px; align-items:center; color:#4f6fe8; font-size:10px; font-weight:800; letter-spacing:.2px; }
-.tt-session-time span { color:#a3aec0; }
-.tt-session h4 { margin:7px 0 2px; color:#20334f; font-size:13px; line-height:1.3; }
-.tt-session p { color:#78869b; font-size:11px; }
-.tt-session-meta { display:flex; flex-direction:column; gap:3px; margin-top:9px; color:#687990; font-size:10px; }
-.tt-empty { flex:1; display:flex; min-height:120px; flex-direction:column; align-items:center; justify-content:center; gap:8px; color:#a3b0c2; text-align:center; }
-.tt-empty span { display:grid; place-items:center; width:32px; height:32px; border-radius:50%; background:#edf2fa; color:#8298b8; }
-.tt-empty small { font-size:10px; }
-@media (max-width: 900px) { .timetable-board { grid-template-columns:repeat(6, minmax(165px,1fr)); } }
-@media print { .timetable-board { grid-template-columns:repeat(3,1fr); overflow:visible; } .tt-day { break-inside:avoid; } .tt-day-lessons { min-height:100px; } }
+/* Calendar timetable */
+.tt-toolbar { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:8px; }
+.tt-actions select, .tt-actions input[type="date"] { width:auto; }
+.tt-legend { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0; }
+.tt-legend span { padding:2px 10px; border-left:4px solid var(--tone); background:#f8fafc; font-size:12px; }
+.tt-scroll { overflow-x:auto; }
+.tt-week { display:grid; border:1px solid #e2e8f0; }
+.tt-date { border:none; background:none; cursor:pointer; font:inherit; font-weight:600; color:#1e3a5f; padding:4px 8px; }
+.tt-date.tt-is-today { background:#1e3a5f; color:#fff; border-radius:6px; }
+.tt-hours, .tt-column { position:relative; border-top:1px solid #e2e8f0; }
+.tt-hours span { position:absolute; right:6px; font-size:11px; color:#64748b; }
+.tt-column { border-left:1px solid #e2e8f0; background:repeating-linear-gradient(to bottom, transparent 0 79px, #edf2f7 79px 80px); }
+.tt-lesson { display:flex; flex-direction:column; align-items:flex-start; overflow:hidden; text-align:left; font:inherit; font-size:11px; line-height:1.3; color:#1f2937; background:#f1f5f9; border:1px solid #fff; border-left:4px solid var(--tone); border-radius:4px; padding:3px 5px; }
+button.tt-lesson { cursor:pointer; }
+.tt-lesson:focus-visible, .tt-date:focus-visible { outline:2px solid #1e3a5f; }
+.tt-week .tt-lesson { position:absolute; }
+.tt-month { display:grid; grid-template-columns:repeat(7, minmax(110px, 1fr)); }
+.tt-month > b { text-align:center; padding:6px; color:#475569; font-size:12px; }
+.tt-cell { display:flex; flex-direction:column; gap:3px; min-height:120px; padding:4px; border:1px solid #e2e8f0; }
+.tt-cell .tt-date { align-self:flex-start; }
+.tt-month .tt-lesson { flex-direction:row; gap:6px; white-space:nowrap; }
+.tt-outside { opacity:.5; }
+.tt-tone-0{--tone:#3b6fd8}.tt-tone-1{--tone:#0f9d80}.tt-tone-2{--tone:#d98a0b}.tt-tone-3{--tone:#8b54d6}
+.tt-tone-4{--tone:#d9466a}.tt-tone-5{--tone:#0b8fb3}.tt-tone-6{--tone:#5f8a1f}.tt-tone-7{--tone:#8a5a44}
+.day-lesson-list p { padding:6px 0; border-bottom:1px solid #e2e8f0; }
+[hidden] { display:none !important; }
+@media print {
+    #tab-timetable.active { page:timetable; }
+    #tab-timetable .tt-actions, #timetable-form, #timetable-now { display:none !important; }
+    body:has(#tab-timetable.active) .top-header { display:none; }
+    .main-content:has(#tab-timetable.active) { padding:0; }
+    .tt-scroll { overflow:visible; zoom:.75; }
+    * { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+}
+@page timetable { size:landscape; }
 
 @media print {
     body {
