@@ -717,6 +717,29 @@ tbody tr:last-child td {
     font-size: 13px;
 }
 
+/* Attendance and assessment pop-up */
+.checkin-card { display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; }
+.att-calendar { display:grid; grid-template-columns:repeat(7, minmax(64px, 1fr)); gap:4px; padding:8px; }
+.att-calendar b { text-align:center; font-size:12px; color:#475569; }
+.att-day { min-height:58px; border:1px solid #e2e8f0; border-radius:6px; padding:4px 8px; }
+.att-day small { display:block; font-weight:600; }
+.att-day.present { background:#dcfce7; color:#166534; }
+.att-day.late, .att-day.excused { background:#fef3c7; color:#92400e; }
+.att-day.absent { background:#fee2e2; color:#991b1b; }
+.att-day.today { outline:2px solid #1e3a5f; }
+.link-btn { text-align:left; border:none; background:none; padding:0; font:inherit; font-weight:700; color:#1e3a5f; text-decoration:underline; cursor:pointer; }
+.full-row { grid-column:1 / -1; }
+textarea { resize:vertical; }
+.assess-dialog { margin:auto; width:min(720px, 94vw); max-height:88vh; border:none; border-radius:10px; padding:0; }
+.assess-dialog::backdrop { background:rgba(15, 23, 42, .55); }
+.dialog-body { padding:22px; overflow-wrap:anywhere; }
+.dialog-body h3 { font-size:14px; color:#1e3a5f; margin:16px 0 6px; }
+.assess-facts { display:flex; flex-wrap:wrap; gap:12px 28px; }
+.assess-facts dt { font-size:12px; color:#64748b; }
+.assess-facts dd { font-weight:600; }
+.assess-instructions { white-space:pre-wrap; }
+.assess-dialog input[type="text"] { flex:1; width:auto; }
+
 /* Calendar timetable */
 .tt-toolbar { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:8px; }
 .tt-actions select, .tt-actions input[type="date"] { width:auto; }

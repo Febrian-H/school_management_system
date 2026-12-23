@@ -224,12 +224,15 @@ function renderAttendanceSheetRows(roster, tbody) {
     const statuses = ["Present", "Late", "Excused", "Absent"];
     for (let i = 0; i < roster.length; i++) {
         const s = roster[i];
-        const currentStatus = s.DayStatus || "Present";
+        const currentStatus = s.DayStatus || "";
         html += "<tr>";
         html += "<td><code>" + escapeHtml(s.StudentID) + "</code></td>";
         html += "<td><strong>" + escapeHtml(s.StudentName) + "</strong></td>";
         html += "<td>";
         html += '<select class="att-status-select" data-placement-id="' + s.ClassPlacementID + '">';
+        if (!s.DayStatus) {
+            html += '<option value="">Not marked</option>';
+        }
         for (let k = 0; k < statuses.length; k++) {
             const st = statuses[k];
             const selected = currentStatus === st ? " selected" : "";
@@ -1560,13 +1563,14 @@ function initAdminDashboard() {
             const selects = document.querySelectorAll("#admin-attendance-body .att-status-select");
             const records = [];
             for (let i = 0; i < selects.length; i++) {
+                if (!selects[i].value) continue;
                 records.push({
                     class_placement_id: selects[i].getAttribute("data-placement-id"),
                     status: selects[i].value
                 });
             }
             if (records.length === 0) {
-                showToast("No active students to update.", "error");
+                showToast("Mark at least one student first.", "error");
                 return;
             }
             const res = await apiRequest("/api/attendance/bulk", "POST", {
@@ -2106,7 +2110,7 @@ async function loadGrades() {
     for (let i = 0; i < assessments.length; i++) {
         const a = assessments[i];
         assessHtml += "<tr>";
-        assessHtml += "<td><strong>" + escapeHtml(a.Title) + "</strong></td>";
+        assessHtml += '<td><button type="button" class="link-btn" data-action="view-assessment" data-id="' + a.AssessmentID + '">' + escapeHtml(a.Title) + "</button></td>";
         assessHtml += "<td>" + escapeHtml(a.Type) + "</td>";
         assessHtml += "<td>" + Number(a.Weight).toFixed(2) + "%</td>";
         assessHtml += "<td>" + Number(a.MaxScore).toFixed(2) + "</td>";
@@ -2223,10 +2227,15 @@ function initTeacherDashboard() {
         const selects = document.querySelectorAll("#teacher-attendance-body .att-status-select");
         const records = [];
         for (let i = 0; i < selects.length; i++) {
+            if (!selects[i].value) continue;
             records.push({
                 class_placement_id: selects[i].getAttribute("data-placement-id"),
                 status: selects[i].value
             });
+        }
+        if (records.length === 0) {
+            showToast("Mark at least one student first.", "error");
+            return;
         }
         const res = await apiRequest("/api/attendance/bulk", "POST", {
             class_id: document.getElementById("att-class-select").value,
@@ -2286,7 +2295,8 @@ function initTeacherDashboard() {
             type: document.getElementById("assess-type").value,
             weight: newWeight,
             max_score: document.getElementById("assess-max-score").value,
-            date_due: document.getElementById("assess-due-date").value
+            date_due: document.getElementById("assess-due-date").value,
+            description: document.getElementById("assess-description").value
         };
         const url = editId ? ("/api/assessments/" + encodeURIComponent(editId)) : "/api/assessments";
         const method = editId ? "PUT" : "POST";
@@ -2341,7 +2351,9 @@ function initTeacherDashboard() {
         const action = btn.getAttribute("data-action");
         const id = btn.getAttribute("data-id");
 
-        if (action === "teacher-pick-att-date") {
+        if (action === "view-assessment") {
+            showTeacherAssessment(id);
+        } else if (action === "teacher-pick-att-date") {
             const pickedDate = btn.getAttribute("data-date");
             if (pickedDate && document.getElementById("att-date-input")) {
                 document.getElementById("att-date-input").value = pickedDate;
@@ -2363,6 +2375,7 @@ function initTeacherDashboard() {
                     document.getElementById("assess-weight").value = a.Weight;
                     document.getElementById("assess-max-score").value = a.MaxScore;
                     document.getElementById("assess-due-date").value = a.DateDue || "";
+                    document.getElementById("assess-description").value = a.Description || "";
                     document.getElementById("assess-submit-btn").textContent = "Save Assessment";
                     document.getElementById("assess-cancel-edit-btn").style.display = "inline-block";
                     break;
@@ -2387,6 +2400,138 @@ function initTeacherDashboard() {
             }
         }
     });
+}
+
+// ============================================================================
+// ASSESSMENT POP-UP
+// ============================================================================
+
+function openAssessmentDialog(assessment, context, bodyHtml) {
+    let dialog = document.getElementById("assess-dialog");
+    if (!dialog) {
+        dialog = document.createElement("dialog");
+        dialog.id = "assess-dialog";
+        dialog.className = "assess-dialog";
+        document.body.appendChild(dialog);
+        dialog.addEventListener("click", function(event) {
+            const action = event.target.closest("[data-action]");
+            if (event.target.closest(".dialog-close") || action || event.target === dialog) dialog.close();
+            if (action) {
+                const formId = action.getAttribute("data-action") === "edit-grade" ? "enter-grade-form" : "create-assessment-form";
+                document.getElementById(formId).scrollIntoView({ block: "center" });
+            }
+        });
+    }
+    const facts = [
+        ["Type", assessment.Type], ["Semester", assessment.Semester], ["Due", assessment.DateDue || "No due date"],
+        ["Weight", Number(assessment.Weight) + "%"], ["Max score", Number(assessment.MaxScore)]
+    ];
+    dialog.innerHTML = '<div class="dialog-body"><div class="card-header"><div><h2 class="card-title">' + escapeHtml(assessment.Title) +
+        '</h2><p class="muted-text">' + escapeHtml(context) + '</p></div><button type="button" class="btn btn-secondary btn-sm dialog-close">Close</button></div>' +
+        '<dl class="assess-facts">' + facts.map(f => "<div><dt>" + f[0] + "</dt><dd>" + escapeHtml(f[1]) + "</dd></div>").join("") + "</dl>" +
+        "<h3>Instructions</h3>" +
+        '<p class="assess-instructions">' + escapeHtml(assessment.Description || "No instructions have been added.") + "</p>" +
+        bodyHtml + "</div>";
+    if (!dialog.open) dialog.showModal();
+}
+
+function showStudentAssessment(id) {
+    const a = cachedStudentAssessments.find(x => String(x.AssessmentID) === String(id));
+    if (!a) return;
+    const graded = a.Score !== null && a.Score !== undefined;
+    const link = /^https?:\/\//i.test(a.FilePath || "")
+        ? '<a href="' + escapeHtml(a.FilePath) + '" target="_blank" rel="noopener">' + escapeHtml(a.FilePath) + "</a>"
+        : escapeHtml(a.FilePath || "Nothing submitted yet.");
+    let html = "<h3>Your submission</h3><p>" + link + (a.SubmittedAt ? '<br><span class="muted-text">Submitted ' + escapeHtml(a.SubmittedAt) + "</span>" : "") + "</p>";
+    if (a.IsFinalized) {
+        html += '<p class="muted-text">Grades are finalized, so submissions are closed.</p>';
+    } else {
+        html += '<form id="dialog-submit-form" class="inline-controls"><input type="text" id="dialog-file-path" maxlength="255" aria-label="Submission link or note" placeholder="Link or note" required value="' + escapeHtml(a.FilePath || "") + '"><button type="submit" class="btn btn-primary">Submit coursework</button></form>';
+    }
+    html += "<h3>Result</h3><p>" + (graded ? "<strong>" + Number(a.Score) + " / " + Number(a.MaxScore) + "</strong>" : "Not graded yet.") + "</p>";
+    if (a.Feedback) html += '<p class="assess-instructions">' + escapeHtml(a.Feedback) + "</p>";
+    openAssessmentDialog(a, a.SubjectName + " with " + a.TeacherName, html);
+    const form = document.getElementById("dialog-submit-form");
+    if (form) form.addEventListener("submit", async function(event) {
+        event.preventDefault();
+        const res = await apiRequest("/api/submissions", "POST", {
+            assessment_id: a.AssessmentID,
+            file_path: document.getElementById("dialog-file-path").value.trim()
+        });
+        if (res) {
+            await loadStudentDashboard();
+            showStudentAssessment(id);
+        }
+    });
+}
+
+function showTeacherAssessment(id) {
+    const book = cachedTeacherGradebook;
+    const a = book && book.assessments.find(x => String(x.AssessmentID) === String(id));
+    if (!a) return;
+    let graded = 0, waiting = 0, rows = "";
+    book.students.forEach(s => {
+        const sub = (s.grades && s.grades[String(a.AssessmentID)]) || {};
+        const hasScore = sub.Score !== null && sub.Score !== undefined;
+        if (hasScore) graded++;
+        else if (sub.FilePath) waiting++;
+        rows += "<tr><td>" + escapeHtml(s.StudentName) + "</td><td>" + escapeHtml(sub.FilePath || "-") + "</td><td>" +
+            (hasScore ? Number(sub.Score) + " / " + Number(a.MaxScore) : "-") + "</td><td>" +
+            (s.IsFinalized ? "Finalized" : '<button type="button" class="btn btn-secondary btn-xs" data-action="edit-grade" data-placement="' + s.ClassPlacementID + '" data-assessment="' + a.AssessmentID + '">Grade</button>') + "</td></tr>";
+    });
+    const html = "<h3>Students</h3><p>" + graded + " graded, " + waiting + " waiting to be graded, " + (book.students.length - graded - waiting) + " with nothing yet.</p>" +
+        '<div class="table-wrapper"><table><thead><tr><th>Student</th><th>Submission</th><th>Score</th><th></th></tr></thead><tbody>' + rows + "</tbody></table></div>" +
+        (book.any_finalized ? "" : '<p><button type="button" class="btn btn-primary" data-action="edit-assessment" data-id="' + a.AssessmentID + '">Edit assessment</button></p>');
+    openAssessmentDialog(a, book.teaching.SubjectName + ", " + book.teaching.ClassName, html);
+}
+
+// ============================================================================
+// STUDENT ATTENDANCE
+// ============================================================================
+
+let studentAttendanceLogs = [];
+let attendanceMonth = new Date();
+
+function renderStudentAttendance(data) {
+    studentAttendanceLogs = data.attendance_logs || [];
+    const sum = data.attendance_summary || {};
+    const stats = [["Attendance rate", sum.attendance_pct + "%"], ["Present", sum.present_count], ["Late", sum.late_count], ["Excused", sum.excused_count], ["Absent", sum.absent_count]];
+    document.getElementById("stu-att-stats").innerHTML = stats.map(s => '<div class="stat-card"><div class="stat-label">' + s[0] + '</div><div class="stat-value">' + s[1] + "</div></div>").join("");
+    const checkin = data.checkin || {};
+    document.getElementById("checkin-message").textContent = checkin.message || "";
+    document.getElementById("checkin-btn").disabled = !checkin.can_check_in;
+    renderAttendanceMonth();
+}
+
+function renderAttendanceMonth() {
+    const year = attendanceMonth.getFullYear(), month = attendanceMonth.getMonth();
+    const byDate = {};
+    studentAttendanceLogs.forEach(l => byDate[l.DateAttended] = l.Status);
+    document.getElementById("att-month-title").textContent = attendanceMonth.toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+    let html = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(d => "<b>" + d + "</b>").join("");
+    html += "<span></span>".repeat((new Date(year, month, 1).getDay() + 6) % 7);
+    const days = new Date(year, month + 1, 0).getDate();
+    for (let day = 1; day <= days; day++) {
+        const key = year + "-" + String(month + 1).padStart(2, "0") + "-" + String(day).padStart(2, "0");
+        const status = byDate[key] || "";
+        html += '<div class="att-day ' + status.toLowerCase() + (key === todayDateString() ? " today" : "") + '">' + day + "<small>" + status + "</small></div>";
+    }
+    document.getElementById("att-calendar").innerHTML = html;
+}
+
+function setupCheckin() {
+    document.getElementById("checkin-btn").addEventListener("click", async function() {
+        this.disabled = true;
+        await apiRequest("/api/attendance/checkin", "POST", {});
+        await loadStudentDashboard();
+    });
+    const move = step => {
+        attendanceMonth = new Date(attendanceMonth.getFullYear(), attendanceMonth.getMonth() + step, 1);
+        renderAttendanceMonth();
+    };
+    document.getElementById("att-prev").addEventListener("click", () => move(-1));
+    document.getElementById("att-next").addEventListener("click", () => move(1));
+    document.querySelector('.nav-btn[data-target="tab-student-attendance"]').addEventListener("click", loadStudentDashboard);
 }
 
 // ============================================================================
@@ -2423,12 +2568,7 @@ async function loadStudentDashboard() {
     subjectsBody.innerHTML = subjHtml || '<tr><td colspan="4" class="muted-text">No subjects enrolled.</td></tr>';
 
     // Attendance log
-    const attSummaryText = document.getElementById("stu-attendance-summary-text");
-    attSummaryText.textContent =
-        "Present: " + (attSummary.present_count || 0) +
-        " | Late: " + (attSummary.late_count || 0) +
-        " | Excused: " + (attSummary.excused_count || 0) +
-        " | Absent: " + (attSummary.absent_count || 0);
+    renderStudentAttendance(d);
 
     const attBody = document.getElementById("student-attendance-body");
     const logs = d.attendance_logs || [];
@@ -2470,21 +2610,29 @@ async function loadStudentDashboard() {
         const subCell = a.FilePath ? escapeHtml(a.FilePath) : '<span class="muted-text">None</span>';
 
         assessHtml += "<tr>";
+        assessHtml += "<td>" + escapeHtml(a.AssessmentID) + "</td>";
         assessHtml += "<td>" + escapeHtml(a.Semester) + "</td>";
         assessHtml += "<td>" + escapeHtml(a.SubjectName) + "</td>";
-        assessHtml += "<td><strong>" + escapeHtml(a.Title) + "</strong> (" + escapeHtml(a.Type) + ")</td>";
+        assessHtml += '<td><button type="button" class="link-btn" data-action="view-assessment" data-id="' + a.AssessmentID + '">' + escapeHtml(a.Title) + "</button></td>";
+        assessHtml += "<td>" + escapeHtml(a.Type) + "</td>";
         assessHtml += "<td>" + Number(a.Weight).toFixed(0) + "%</td>";
-        assessHtml += "<td>" + escapeHtml(a.DateDue || "-") + "</td>";
+        assessHtml += "<td>" + Number(a.MaxScore).toFixed(2) + "</td>";
+        assessHtml += "<td>" + escapeHtml(a.DateDue || "No due date") + "</td>";
+        assessHtml += '<td class="assessment-description">' + escapeHtml(a.Description || "No instructions added.") + "</td>";
         assessHtml += "<td>" + subCell + "</td>";
+        assessHtml += "<td>" + escapeHtml(a.SubmittedAt || "-") + "</td>";
+        assessHtml += "<td>" + renderBadge(a.SubmissionStatus || "Not submitted") + "</td>";
         assessHtml += "<td>" + scoreCell + "</td>";
         assessHtml += "<td>" + escapeHtml(a.Feedback || "-") + "</td>";
+        assessHtml += "<td>" + escapeHtml(a.DateGraded || "-") + "</td>";
+        assessHtml += "<td>" + renderBadge(a.IsFinalized ? "Finalized" : "Open") + "</td>";
         assessHtml += "</tr>";
 
         if (!a.IsFinalized) {
             subOpts += '<option value="' + a.AssessmentID + '">' + escapeHtml(a.Semester) + " - " + escapeHtml(a.SubjectName) + ": " + escapeHtml(a.Title) + "</option>";
         }
     }
-    assessBody.innerHTML = assessHtml || '<tr><td colspan="8" class="muted-text">No assessments assigned yet.</td></tr>';
+    assessBody.innerHTML = assessHtml || '<tr><td colspan="16" class="muted-text">No assessments assigned yet.</td></tr>';
     subSelect.innerHTML = subOpts || '<option value="">No open assessments available</option>';
     prefillStudentSubmissionPath();
 }
@@ -2513,6 +2661,12 @@ function initStudentDashboard() {
     if (subSelect) {
         subSelect.addEventListener("change", prefillStudentSubmissionPath);
     }
+
+    document.addEventListener("click", function(event) {
+        const btn = event.target.closest('[data-action="view-assessment"]');
+        if (btn) showStudentAssessment(btn.getAttribute("data-id"));
+    });
+    setupCheckin();
 
     const subForm = document.getElementById("student-submission-form");
     subForm.addEventListener("submit", async function(event) {
@@ -2567,8 +2721,6 @@ async function loadGuardianChildData(studentNumber) {
     const placement = d.placement;
     const attSummary = d.attendance_summary || {};
 
-    document.getElementById("parent-selected-subtitle").textContent =
-        "Viewing academic, attendance, and billing records for " + stu.FirstName + " " + stu.LastName + " (" + stu.StudentNumber + ")";
     document.getElementById("par-stat-name").textContent = stu.FirstName + " " + stu.LastName;
     document.getElementById("par-stat-class").textContent = placement ? placement.ClassName + " (Gr " + placement.GradeLevel + ")" : "Unassigned";
     document.getElementById("par-stat-homeroom").textContent = placement ? placement.HomeroomTeacherName : "-";
@@ -2654,6 +2806,19 @@ async function loadGuardianChildData(studentNumber) {
     }
     tuiBody.innerHTML = tuiHtml || '<tr><td colspan="7" class="muted-text">No tuition invoices issued.</td></tr>';
 
+    const invoiceSelect = document.getElementById("parent-payment-invoice");
+    const amountInput = document.getElementById("parent-payment-amount");
+    const openInvoices = invoices.filter(inv => Number(inv.RemainingBalance) > 0);
+    invoiceSelect.innerHTML = openInvoices.map(inv =>
+        '<option value="' + escapeHtml(inv.TuitionID) + '" data-balance="' + Number(inv.RemainingBalance).toFixed(2) + '">' +
+        escapeHtml(inv.BillingPeriod) + " — " + escapeHtml(inv.ClassName) + " (Balance $" + Number(inv.RemainingBalance).toFixed(2) + ")</option>"
+    ).join("") || '<option value="">No outstanding invoices</option>';
+    invoiceSelect.disabled = openInvoices.length === 0;
+    amountInput.disabled = openInvoices.length === 0;
+    document.getElementById("parent-payment-submit").disabled = openInvoices.length === 0;
+    if (openInvoices.length > 0) amountInput.value = Number(openInvoices[0].RemainingBalance).toFixed(2);
+    else amountInput.value = "";
+
     const payBody = document.getElementById("parent-payments-body");
     const payments = d.payments || [];
     let payHtml = "";
@@ -2717,6 +2882,24 @@ function initParentDashboard() {
             const stuNum = pillBtn.getAttribute("data-student");
             loadGuardianChildData(stuNum);
         }
+    });
+
+    const invoiceSelect = document.getElementById("parent-payment-invoice");
+    const amountInput = document.getElementById("parent-payment-amount");
+    invoiceSelect.addEventListener("change", function() {
+        const option = this.options[this.selectedIndex];
+        amountInput.value = option && option.dataset.balance ? option.dataset.balance : "";
+    });
+    document.getElementById("parent-payment-form").addEventListener("submit", async function(event) {
+        event.preventDefault();
+        const tuitionId = invoiceSelect.value;
+        if (!tuitionId) return;
+        const res = await apiRequest("/api/guardian/payments", "POST", {
+            tuition_id: tuitionId,
+            amount_paid: amountInput.value,
+            method: document.getElementById("parent-payment-method").value
+        });
+        if (res) await loadGuardianChildData(document.getElementById("parent-child-select").value);
     });
 }
 
@@ -2967,6 +3150,14 @@ async function initTimetable() {
     }
     await refresh();
 }
+
+document.addEventListener("click", function(event) {
+    const btn = event.target.closest(".att-fill-btn");
+    if (!btn) return;
+    btn.closest("form").querySelectorAll(".att-status-select").forEach(select => {
+        if (!select.value) select.value = "Present";
+    });
+});
 
 document.addEventListener("DOMContentLoaded", function() {
     setupSidebarTabs();

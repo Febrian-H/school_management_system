@@ -32,7 +32,6 @@
         <header class="top-header">
             <div>
                 <h1>Teacher Classroom &amp; Gradebook Portal</h1>
-                <p class="top-header-subtitle">Manage homeroom rosters, your timetable, daily attendance, weighted assessments, and student grades.</p>
             </div>
             <label class="year-toggle-pill" title="Show only classes and subject sections in the active academic year">
                 <input type="checkbox" id="teacher-active-year-only" checked>
@@ -100,6 +99,7 @@
                         </div>
                         <div style="margin-top: 14px;">
                             <button type="submit" class="btn btn-success">Save Attendance Sheet</button>
+                            <button type="button" class="btn btn-secondary att-fill-btn">Mark the rest Present</button>
                         </div>
                     </form>
                 </div>
@@ -159,6 +159,10 @@
                             <div class="form-group">
                                 <label for="assess-due-date">Due Date</label>
                                 <input type="date" id="assess-due-date">
+                            </div>
+                            <div class="form-group full-row">
+                                <label for="assess-description">Instructions for students</label>
+                                <textarea id="assess-description" rows="4" maxlength="2000" placeholder="Optional"></textarea>
                             </div>
                             <div class="form-group">
                                 <div class="inline-controls">

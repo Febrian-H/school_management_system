@@ -434,15 +434,21 @@ def get_student_bundle(cursor, student_number):
             "attendance_pct": att_pct,
         }
 
-        # Assessments, submissions, and grades for enrolled subjects
+        # Assessments, submissions, and grades for enrolled subjects. Description
+        # was added after the initial schema, so older databases may not have it.
+        cursor.execute("SHOW COLUMNS FROM Assessment LIKE 'Description'")
+        has_assessment_description = cursor.fetchone() is not None
+        description_column = "a.Description" if has_assessment_description else "NULL AS Description"
         cursor.execute(
-            """
+            f"""
             SELECT
                 a.AssessmentID,
                 a.TeachingID,
                 sub.SubjectID,
                 sub.SubjectName,
                 a.Title,
+                {description_column},
+                CONCAT(au.FirstName, ' ', au.LastName) AS TeacherName,
                 a.Semester,
                 a.Type,
                 a.Weight,
@@ -460,6 +466,8 @@ def get_student_bundle(cursor, student_number):
             INNER JOIN Teaching t ON t.TeachingID = ss.TeachingID
             INNER JOIN Subject sub ON sub.SubjectID = t.SubjectID
             INNER JOIN Assessment a ON a.TeachingID = t.TeachingID
+            INNER JOIN Teacher att ON att.TeacherNumber = t.TeacherID
+            INNER JOIN User au ON au.UserID = att.UserID
             LEFT JOIN Submission s
                 ON s.AssessmentID = a.AssessmentID
                AND s.ClassPlacementID = ss.ClassPlacementID
@@ -569,6 +577,59 @@ def get_student_bundle(cursor, student_number):
         "payments": payments_rows,
     }
     return bundle
+
+
+CHECKIN_OPENS_EARLY = datetime.timedelta(minutes=30)
+CHECKIN_GRACE = datetime.timedelta(minutes=15)
+
+
+def get_checkin_state(cursor, student_number):
+    """Whether a student can check in right now, based on today's timetable."""
+    now = datetime.datetime.now()
+    since_midnight = now - datetime.datetime.combine(now.date(), datetime.time())
+    state = {"can_check_in": False, "status": None, "message": "", "placement_id": None}
+    cursor.execute(
+        """
+        SELECT cp.ClassPlacementID, MIN(tt.StartTime) AS first_start, MAX(tt.EndTime) AS last_end
+        FROM ClassPlacement cp
+        JOIN StudentSubject ss ON ss.ClassPlacementID = cp.ClassPlacementID
+        JOIN Timetable tt ON tt.TeachingID = ss.TeachingID AND tt.LessonDate = %s
+        WHERE cp.StudentID = %s AND cp.Status = 'Active'
+        GROUP BY cp.ClassPlacementID
+        ORDER BY cp.ClassPlacementID DESC LIMIT 1
+        """,
+        (now.date(), student_number),
+    )
+    day = cursor.fetchone()
+    if not day:
+        state["message"] = "You have no lessons today, so there is nothing to check in to."
+        return state
+    state["placement_id"] = day["ClassPlacementID"]
+    cursor.execute(
+        "SELECT Status FROM Attendance WHERE ClassPlacementID = %s AND DateAttended = %s",
+        (day["ClassPlacementID"], now.date()),
+    )
+    record = cursor.fetchone()
+    opens = day["first_start"] - CHECKIN_OPENS_EARLY
+
+    def clock(value):
+        return "%02d:%02d" % divmod(int(value.total_seconds()) // 60, 60)
+
+    if record:
+        state["status"] = record["Status"]
+        state["message"] = "Today you are marked " + record["Status"] + "."
+    elif since_midnight < opens:
+        state["message"] = "Check-in opens at " + clock(opens) + "."
+    elif since_midnight > day["last_end"]:
+        state["message"] = "Check-in has closed. Ask your homeroom teacher to record today."
+    else:
+        late_after = day["first_start"] + CHECKIN_GRACE
+        state["can_check_in"] = True
+        state["will_be"] = "Late" if since_midnight > late_after else "Present"
+        state["message"] = "Check in by " + clock(late_after) + " to be marked Present."
+        if state["will_be"] == "Late":
+            state["message"] = "Checking in now will mark you Late."
+    return state
 
 
 # ============================================================================
@@ -3289,6 +3350,71 @@ def api_record_payment():
         conn.close()
 
 
+@app.route("/api/guardian/payments", methods=["POST"])
+def api_guardian_record_payment():
+    """Record a payment against an invoice belonging to a linked child."""
+    err = require_role(["Guardian"])
+    if err:
+        return err
+
+    body = request.get_json(silent=True) or {}
+    try:
+        tuition_id = int(body.get("tuition_id"))
+        amount_paid = float(body.get("amount_paid"))
+    except (TypeError, ValueError):
+        return json_error("Choose an invoice and enter a valid payment amount.", 400)
+    method = str(body.get("method", "Bank Transfer")).strip()
+    if amount_paid <= 0:
+        return json_error("Payment amount must be greater than zero.", 400)
+    if len(method) > 50:
+        return json_error("Payment method must be 50 characters or fewer.", 400)
+
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+    try:
+        cursor.execute(
+            """
+            SELECT tu.TuitionID, tu.AmountDue,
+                   COALESCE(SUM(p.AmountPaid), 0) AS TotalPaid
+            FROM Tuition tu
+            INNER JOIN ClassPlacement cp ON cp.ClassPlacementID = tu.ClassPlacementID
+            INNER JOIN StudentGuardian sg ON sg.StudentNumber = cp.StudentID
+            LEFT JOIN Payment p ON p.TuitionID = tu.TuitionID
+            WHERE tu.TuitionID = %s AND sg.GuardianNumber = %s
+            GROUP BY tu.TuitionID, tu.AmountDue
+            """,
+            (tuition_id, session.get("role_number")),
+        )
+        invoice = cursor.fetchone()
+        if not invoice:
+            return json_error("Invoice not found for one of your linked children.", 404)
+        balance = max(0.0, float(invoice["AmountDue"]) - float(invoice["TotalPaid"]))
+        if balance <= 0:
+            return json_error("This invoice has already been paid.", 409)
+        if amount_paid > balance:
+            return json_error("Payment cannot exceed the remaining balance of $" + format(balance, ".2f") + ".", 400)
+
+        cursor.execute(
+            """
+            INSERT INTO Payment (TuitionID, GuardianID, AmountPaid, Method, DatePaid)
+            VALUES (%s, %s, %s, %s, %s)
+            """,
+            (tuition_id, session.get("role_number"), amount_paid, method or "Bank Transfer", datetime.date.today()),
+        )
+        new_status = recalculate_tuition_status(cursor, tuition_id)
+        conn.commit()
+        return json_ok(
+            data={"tuition_id": tuition_id, "new_status": new_status},
+            message="Payment recorded successfully.",
+        )
+    except mysql.connector.Error as exc:
+        conn.rollback()
+        return json_error("Database error: " + str(exc), 400)
+    finally:
+        cursor.close()
+        conn.close()
+
+
 @app.route("/api/payments/<int:payment_id>", methods=["PUT"])
 def api_update_payment(payment_id):
     """Edit a recorded payment and recalculate affected tuition invoice status."""
@@ -3979,7 +4105,7 @@ def api_get_assessments():
 
         cursor.execute(
             """
-            SELECT AssessmentID, TeachingID, Title, Semester, Type, Weight, MaxScore, DateDue
+            SELECT AssessmentID, TeachingID, Title, Description, Semester, Type, Weight, MaxScore, DateDue
             FROM Assessment
             WHERE TeachingID = %s AND Semester = %s
             ORDER BY DateDue ASC, AssessmentID ASC
@@ -4110,6 +4236,9 @@ def api_create_assessment():
     weight_raw = body.get("weight")
     max_score_raw = body.get("max_score", 100.0)
     date_due = body.get("date_due", "").strip() or None
+    description = str(body.get("description") or "").strip() or None
+    if description and len(description) > 2000:
+        return json_error("Instructions must be 2000 characters or fewer.", 400)
 
     if not teaching_id_raw or not title or semester not in ["S1", "S2"] or not weight_raw:
         return json_error("Teaching, Title, Semester (S1/S2), and Weight are required.", 400)
@@ -4165,10 +4294,10 @@ def api_create_assessment():
 
         cursor.execute(
             """
-            INSERT INTO Assessment (TeachingID, Title, Semester, Type, Weight, MaxScore, DateDue)
-            VALUES (%s, %s, %s, %s, %s, %s, %s)
+            INSERT INTO Assessment (TeachingID, Title, Description, Semester, Type, Weight, MaxScore, DateDue)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
             """,
-            (teaching_id, title, semester, assess_type, weight, max_score, date_due),
+            (teaching_id, title, description, semester, assess_type, weight, max_score, date_due),
         )
         conn.commit()
         return json_ok(message="Assessment '" + title + "' (" + str(weight) + "%) added.")
@@ -4193,6 +4322,9 @@ def api_update_assessment(assessment_id):
     weight_raw = body.get("weight")
     max_score_raw = body.get("max_score", 100.0)
     date_due = body.get("date_due", "").strip() or None
+    description = str(body.get("description") or "").strip() or None
+    if description and len(description) > 2000:
+        return json_error("Instructions must be 2000 characters or fewer.", 400)
 
     if not title or weight_raw is None or str(weight_raw).strip() == "":
         return json_error("Title and Weight are required.", 400)
@@ -4275,10 +4407,10 @@ def api_update_assessment(assessment_id):
         cursor.execute(
             """
             UPDATE Assessment
-            SET Title = %s, Type = %s, Weight = %s, MaxScore = %s, DateDue = %s
+            SET Title = %s, Description = %s, Type = %s, Weight = %s, MaxScore = %s, DateDue = %s
             WHERE AssessmentID = %s
             """,
-            (title, assess_type, weight, max_score, date_due, assessment_id),
+            (title, description, assess_type, weight, max_score, date_due, assessment_id),
         )
         recalculate_unfinalized_semester_grades(cursor, assess["TeachingID"], assess["Semester"])
         conn.commit()
@@ -4730,7 +4862,35 @@ def api_student_dashboard():
         bundle = get_student_bundle(cursor, student_number)
         if not bundle:
             return json_error("Student record not found.", 404)
+        bundle["checkin"] = get_checkin_state(cursor, student_number)
         return json_ok(data=bundle)
+    finally:
+        cursor.close()
+        conn.close()
+
+
+@app.route("/api/attendance/checkin", methods=["POST"])
+def api_student_checkin():
+    """Let a student record their own attendance for today."""
+    err = require_role(["Student"])
+    if err:
+        return err
+
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+    try:
+        state = get_checkin_state(cursor, session.get("role_number"))
+        if not state["can_check_in"]:
+            return json_error(state["message"], 409)
+        cursor.execute(
+            "INSERT INTO Attendance (ClassPlacementID, Status, DateAttended) VALUES (%s, %s, %s)",
+            (state["placement_id"], state["will_be"], datetime.date.today()),
+        )
+        conn.commit()
+        return json_ok(message="Checked in. You are marked " + state["will_be"] + ".")
+    except mysql.connector.IntegrityError:
+        conn.rollback()
+        return json_error("Today's attendance is already recorded.", 409)
     finally:
         cursor.close()
         conn.close()

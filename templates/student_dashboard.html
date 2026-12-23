@@ -32,7 +32,6 @@
         <header class="top-header">
             <div>
                 <h1>Student Academic Portal</h1>
-                <p class="top-header-subtitle">View your homeroom class, timetable, attendance, coursework submissions, grades, and printable report card.</p>
             </div>
             <div class="inline-controls">
                 <a href="{{ url_for('report_card_page', student_number=user.role_number, semester='S1') }}" class="btn btn-primary">Report Card (S1)</a>
@@ -92,19 +91,29 @@
 
             <!-- TAB 2: ATTENDANCE -->
             <section id="tab-student-attendance" class="tab-panel">
+                <div class="card checkin-card">
+                    <div>
+                        <h2 class="card-title">Today's attendance</h2>
+                        <p id="checkin-message" class="muted-text"></p>
+                    </div>
+                    <button type="button" id="checkin-btn" class="btn btn-success" disabled>Check in</button>
+                </div>
+                <div class="summary-grid" id="stu-att-stats"></div>
                 <div class="card">
                     <div class="card-header">
-                        <h2 class="card-title">Personal Attendance Log</h2>
-                        <span id="stu-attendance-summary-text" class="muted-text"></span>
+                        <h2 class="card-title" id="att-month-title"></h2>
+                        <div class="inline-controls">
+                            <button type="button" class="btn btn-secondary" id="att-prev" aria-label="Previous month">&lsaquo;</button>
+                            <button type="button" class="btn btn-secondary" id="att-next" aria-label="Next month">&rsaquo;</button>
+                        </div>
                     </div>
+                    <div class="table-wrapper"><div id="att-calendar" class="att-calendar"></div></div>
+                </div>
+                <div class="card">
+                    <div class="card-header"><h2 class="card-title">Attendance log</h2></div>
                     <div class="table-wrapper">
                         <table>
-                            <thead>
-                                <tr>
-                                    <th>Date</th>
-                                    <th>Status</th>
-                                </tr>
-                            </thead>
+                            <thead><tr><th>Date</th><th>Status</th></tr></thead>
                             <tbody id="student-attendance-body"></tbody>
                         </table>
                     </div>
@@ -113,26 +122,6 @@
 
             <!-- TAB 3: COURSEWORK SUBMISSIONS & GRADES -->
             <section id="tab-student-grades" class="tab-panel">
-                <div class="card">
-                    <div class="card-header">
-                        <h2 class="card-title">Submit Coursework Link or Note</h2>
-                    </div>
-                    <form id="student-submission-form">
-                        <div class="form-grid">
-                            <div class="form-group">
-                                <label for="sub-assessment-select">Assessment</label>
-                                <select id="sub-assessment-select" required></select>
-                            </div>
-                            <div class="form-group">
-                                <label for="sub-file-path">Submission URL or Note</label>
-                                <input type="text" id="sub-file-path" maxlength="255" placeholder="https://files.school.edu/submissions/work.pdf" required>
-                            </div>
-                            <div class="form-group">
-                                <button type="submit" class="btn btn-primary">Submit Coursework</button>
-                            </div>
-                        </div>
-                    </form>
-                </div>
 
                 <div class="card">
                     <div class="card-header">
@@ -162,14 +151,22 @@
                         <table>
                             <thead>
                                 <tr>
+                                    <th>ID</th>
                                     <th>Sem</th>
                                     <th>Subject</th>
                                     <th>Assessment</th>
+                                    <th>Type</th>
                                     <th>Weight</th>
-                                    <th>Due</th>
+                                    <th>Max Score</th>
+                                    <th>Due Date</th>
+                                    <th>Instructions</th>
                                     <th>Submission</th>
+                                    <th>Submitted</th>
+                                    <th>Status</th>
                                     <th>Score</th>
                                     <th>Teacher Feedback</th>
+                                    <th>Graded</th>
+                                    <th>Grade State</th>
                                 </tr>
                             </thead>
                             <tbody id="student-assessments-body"></tbody>
